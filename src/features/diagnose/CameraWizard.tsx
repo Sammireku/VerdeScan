@@ -24,12 +24,15 @@ import {
   RefreshCw,
   Mic,
   MicOff,
+  Sprout,
+  Stethoscope,
 } from 'lucide-react';
 import { processImageFile, type DiagnosisCaptureImage } from '../../lib/image';
 import { queueRunner } from '../../lib/queue';
 import { useTranslations } from '../../lib/i18n';
 import { useVoiceDictation } from '../../lib/speech';
-import type { PlantPart, Locale, SubmitDiagnosisRes } from '@verdescan/shared';
+import type { PlantPart, Locale, SubmitDiagnosisRes, PlantIdentificationResult, PlantLifeStage } from '@verdescan/shared';
+import { identifyPlantSpecies } from '../../lib/plant-identification';
 import {
   getAvailableInspectionCrops,
   saveCustomCrop,
@@ -42,20 +45,26 @@ export interface CameraWizardProps {
   locale: Locale;
   isOnline: boolean;
   onDiagnosisComplete: (result: SubmitDiagnosisRes, thumbnail?: string) => void;
+  onPlantIdentified?: (result: PlantIdentificationResult, thumbnail?: string) => void;
   onNavigateTab?: (tab: 'garden' | 'guides') => void;
   onClose?: () => void;
+  initialMode?: 'identify' | 'diagnose';
 }
 
 export function CameraWizard({
   locale,
   isOnline,
   onDiagnosisComplete,
+  onPlantIdentified,
   onNavigateTab,
   onClose,
+  initialMode = 'diagnose',
 }: CameraWizardProps) {
   const tHome = useTranslations('home');
   const tCamera = useTranslations('diagnose.camera');
 
+  const [activeMode, setActiveMode] = useState<'identify' | 'diagnose'>(initialMode);
+  const [selectedStageHint, setSelectedStageHint] = useState<PlantLifeStage | 'auto'>('auto');
   const [images, setImages] = useState<DiagnosisCaptureImage[]>([]);
   const [isCapturingLive, setIsCapturingLive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -262,7 +271,7 @@ export function CameraWizard({
     setShowAddCustomCrop(false);
   };
 
-  // Submit diagnosis request
+  // Submit diagnosis or identification request
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (images.length === 0) {
@@ -273,6 +282,29 @@ export function CameraWizard({
     setIsSubmitting(true);
     setQueuedNotification(null);
     setActionError(null);
+
+    // If active mode is plant identification
+    if (activeMode === 'identify') {
+      try {
+        const result = await identifyPlantSpecies({
+          base64: images[0]?.base64,
+          mimeType: 'image/jpeg',
+          plantPart: images[0]?.part,
+          notes: quickNotes.trim(),
+          stageHint: selectedStageHint,
+          location: 'Garden & Agricultural Plot',
+        });
+        setIsSubmitting(false);
+        triggerHaptic('success');
+        if (onPlantIdentified) {
+          onPlantIdentified(result, images[0]?.previewUrl);
+        }
+      } catch (err: unknown) {
+        setIsSubmitting(false);
+        setActionError(err instanceof Error ? err.message : 'Plant identification failed. Try again.');
+      }
+      return;
+    }
 
     const clientRequestId = crypto.randomUUID();
     const combinedSymptoms = [
@@ -426,9 +458,45 @@ export function CameraWizard({
           </button>
         </div>
 
+        {/* Top-Center Mode Switcher Pill (Plant Identification vs Disease Diagnosis) */}
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30">
+          <div className="bg-black/50 backdrop-blur-md p-1 rounded-full border border-white/20 flex items-center gap-1 shadow-lg">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setActiveMode('identify');
+              }}
+              className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all flex items-center gap-1.5 touch-target ${
+                activeMode === 'identify'
+                  ? 'bg-[#78C441] text-white shadow-sm'
+                  : 'text-white/70 hover:text-white'
+              }`}
+            >
+              <Sprout className="w-3.5 h-3.5" />
+              <span>Identify</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setActiveMode('diagnose');
+              }}
+              className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all flex items-center gap-1.5 touch-target ${
+                activeMode === 'diagnose'
+                  ? 'bg-[#78C441] text-white shadow-sm'
+                  : 'text-white/70 hover:text-white'
+              }`}
+            >
+              <Stethoscope className="w-3.5 h-3.5" />
+              <span>Diagnose</span>
+            </button>
+          </div>
+        </div>
+
         {/* Top-Right Voice Instructions & EXIF Badge */}
         <div className="absolute top-4 right-4 z-30 flex items-center gap-2">
-          <div className="bg-black/40 backdrop-blur-md text-[#D8F3DC] text-[10px] font-bold px-2.5 py-1 rounded-full border border-white/10 flex items-center gap-1">
+          <div className="bg-black/40 backdrop-blur-md text-[#D8F3DC] text-[10px] font-bold px-2.5 py-1 rounded-full border border-white/10 hidden sm:flex items-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-[#78C441]" />
             <span>EXIF Clean</span>
           </div>
@@ -459,8 +527,10 @@ export function CameraWizard({
             <div className="w-full h-1/2 bg-white/15 backdrop-blur-xs border-t-2 border-dashed border-white/80 relative flex items-center justify-center">
               {/* Subtle animated scan beam */}
               <div className="absolute inset-x-0 h-0.5 bg-[#78C441] shadow-[0_0_8px_#78C441] animate-pulse"></div>
-              <span className="text-[11px] font-bold text-white drop-shadow-md bg-black/30 px-3 py-1 rounded-full">
-                Align leaf here
+              <span className="text-[11px] font-bold text-white drop-shadow-md bg-black/30 px-3 py-1 rounded-full text-center">
+                {activeMode === 'identify'
+                  ? 'Align seedling, leaf, or full plant here'
+                  : 'Align leaf here'}
               </span>
             </div>
           </div>
@@ -595,22 +665,26 @@ export function CameraWizard({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px] text-white/80 font-medium capitalize">
-                    {identifiedStatus.location}
+                    {activeMode === 'identify' ? 'Botanical AI' : identifiedStatus.location}
                   </span>
                   <span className="text-white/40">•</span>
                   <span
                     className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full truncate ${
-                      identifiedStatus.severity === 'warning' || identifiedStatus.severity === 'flagged'
+                      activeMode === 'identify'
+                        ? 'bg-[#2D6A4F]/90 text-white'
+                        : identifiedStatus.severity === 'warning' || identifiedStatus.severity === 'flagged'
                         ? 'bg-[#E09F3E]/90 text-white'
                         : 'bg-[#78C441]/80 text-white'
                     }`}
                   >
-                    {identifiedStatus.disease}
+                    {activeMode === 'identify' ? 'Species & Stage' : identifiedStatus.disease}
                   </span>
                 </div>
 
                 <h4 className="font-extrabold text-sm text-white tracking-wide truncate">
-                  {identifiedStatus.plant}
+                  {activeMode === 'identify'
+                    ? (images.length > 0 ? 'Specimen Ready to Classify' : 'Snap Seedling, Leaf or Plant')
+                    : identifiedStatus.plant}
                 </h4>
 
                 {quickNotes && (
@@ -887,13 +961,24 @@ export function CameraWizard({
           className={`touch-target w-full py-4 rounded-2xl text-sm font-extrabold text-white transition-all shadow-md flex items-center justify-center gap-2 min-h-[52px] ${
             isSubmitting || images.length === 0
               ? 'bg-stone-300 text-stone-500 cursor-not-allowed'
+              : activeMode === 'identify'
+              ? 'bg-[#1A3B29] hover:bg-[#12281C] active:scale-[0.98]'
               : 'bg-[#78C441] hover:bg-[#6BB536] active:scale-[0.98]'
           }`}
         >
           {isSubmitting ? (
             <>
               <Loader2 className="w-5 h-5 animate-spin" />
-              <span>Analyzing with Agronomy AI...</span>
+              <span>
+                {activeMode === 'identify'
+                  ? 'Identifying Species & Growth Stage...'
+                  : 'Analyzing with Agronomy AI...'}
+              </span>
+            </>
+          ) : activeMode === 'identify' ? (
+            <>
+              <Sprout className="w-5 h-5 text-[#86EFAC]" />
+              <span>Identify Plant & Growth Stage ({images.length}/4)</span>
             </>
           ) : (
             <>

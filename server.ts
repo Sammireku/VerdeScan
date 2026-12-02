@@ -179,6 +179,113 @@ Output strictly valid JSON with this exact schema:
   }
 });
 
+// Server-Side Gemini AI Plant Species & Growth Stage Identification Endpoint (Seedling to Mature)
+app.post('/api/plant/identify', async (req: Request, res: Response) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    res.status(503).json({
+      status: 'fallback',
+      message: 'No GEMINI_API_KEY configured; utilizing client offline botanical engine',
+    });
+    return;
+  }
+
+  try {
+    const { base64, mimeType = 'image/jpeg', notes = '', stageHint = 'auto', location = 'Garden & Agricultural Plot' } = req.body || {};
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'verdescan-production',
+        },
+      },
+    });
+
+    const systemPrompt = `You are a World-Class Taxonomist, Extension Botanist, and Agronomist for VerdeScan.
+Analyze the provided botanical image and notes to identify the plant species and classify its exact developmental life stage with high botanical rigor.
+
+DEVELOPMENTAL STAGES (Identify exactly one):
+1. "seedling" - Sprout, cotyledons / seed leaves visible, 1st to 2nd tier of juvenile true leaves, hypocotyl expansion.
+2. "vegetative" - Rapid foliar canopy expansion, branching, tillering, vine elongation, no open flowers yet.
+3. "flowering" - Flower buds swelling, floral anthesis, petals/sepals open, active anther and pistil exposure.
+4. "fruiting" - Immature or sizing fruit pods, berries, ears, capsules, or siliques actively developing post-anthesis.
+5. "mature" - Full-blown adult plant, harvest-ready fruit/vegetable, lignified woody stems, seed-ready or full architectural size.
+
+NON-NEGOTIABLE BOTANICAL RULES:
+- Identify common name, botanical scientific name (binomial nomenclature, e.g. "Solanum lycopersicum"), botanical family (e.g. "Solanaceae"), and genus.
+- Explicitly detail 3-5 observable botanical features distinguishing this species and developmental stage (e.g. leaf venation, trichomes, margin serration, cotyledon shape, stem caliber).
+- Provide stage-specific agronomic care: sunlight requirement, watering frequency & moisture target, soil/nutrition advice, and stage-specific watchouts (e.g., damping-off fungus for seedlings, blossom-end rot for fruiting).
+- Assess observable plant health: "healthy", "attention_needed", or "stressed".
+- Flag isSeedling: true if growthStage is "seedling".
+- Location context: ${location}
+- User field notes/observations: ${notes}
+- Stage hint if provided: ${stageHint}
+
+Output strictly valid JSON matching this schema:
+{
+  "id": "pid-${Date.now()}",
+  "commonName": "string",
+  "scientificName": "string",
+  "family": "string",
+  "genus": "string",
+  "growthStage": "seedling" | "vegetative" | "flowering" | "fruiting" | "mature",
+  "stageConfidence": number (0.0 to 1.0),
+  "confidence": number (0.0 to 1.0),
+  "stageDescription": "1-2 sentences describing the current developmental phase and observable canopy structure",
+  "botanicalFeatures": ["feature 1", "feature 2", "feature 3", "feature 4"],
+  "careRecommendations": {
+    "sunlight": "Actionable lighting guidance for this stage",
+    "watering": "Actionable watering volume and frequency for this stage",
+    "soilAndNutrition": "Soil moisture, pH, and organic nutrient focus",
+    "stageWatchouts": "Specific vulnerability or pest/disease to scout at this stage"
+  },
+  "healthAssessment": "healthy" | "attention_needed" | "stressed",
+  "healthNotes": "Brief 1-sentence note on foliar turgor and vitality",
+  "suggestedCropId": "e.g. tomato, pepper, maize, okra, cabbage, cassava, or monstera",
+  "alternativeMatches": [
+    { "commonName": "Alternative 1", "scientificName": "Taxon 1", "confidence": 0.15 },
+    { "commonName": "Alternative 2", "scientificName": "Taxon 2", "confidence": 0.08 }
+  ],
+  "isSeedling": boolean,
+  "timestamp": ${Date.now()}
+}`;
+
+    const contents: any[] = [];
+    if (base64) {
+      contents.push({
+        inlineData: {
+          data: base64.replace(/^data:image\/[a-z]+;base64,/, ''),
+          mimeType: mimeType || 'image/jpeg',
+        },
+      });
+    }
+    contents.push('Classify this plant specimen: determine exact species, growth stage (seedling to mature), botanical morphology, and stage-tailored agronomic care.');
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.8-flash',
+      contents,
+      config: {
+        systemInstruction: systemPrompt,
+        responseMimeType: 'application/json',
+      },
+    });
+
+    const text = response.text || '';
+    const parsedResult = JSON.parse(text);
+
+    res.status(200).json({
+      status: 'success',
+      result: parsedResult,
+    });
+  } catch (err: unknown) {
+    res.status(500).json({
+      status: 'fallback',
+      error: err instanceof Error ? err.message : 'Plant identification failed',
+    });
+  }
+});
+
 // Serve Vite Static Production Bundle from /dist
 const distPath = path.resolve(__dirname, 'dist');
 app.use(express.static(distPath));

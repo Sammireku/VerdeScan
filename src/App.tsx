@@ -25,6 +25,7 @@ import { type QueuedDiagnosis } from './lib/db';
 import { I18nProvider, useLocale } from './lib/i18n';
 import { AuthProvider, useAuth } from './lib/auth';
 import { startReminderScheduler } from './lib/notification-scheduler';
+import { SplashScreen } from './components/SplashScreen';
 
 function MainAppShell() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -271,6 +272,12 @@ function MainAppShell() {
         locale={locale}
         isOnline={isOnline}
         initialMode={scanMode}
+        onAskBotanist={(query) => {
+          closeAllSubviews();
+          setIsScanOpen(false);
+          setBotanistInitialQuery(query);
+          setActiveTab('ai_expert');
+        }}
       />
 
       {/* Premium Plus Modal */}
@@ -289,9 +296,12 @@ function MainAppShell() {
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+
   return (
     <I18nProvider initialLocale="en">
       <AuthProvider>
+        {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
         <MainAppShell />
       </AuthProvider>
     </I18nProvider>

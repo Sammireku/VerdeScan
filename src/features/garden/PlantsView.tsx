@@ -30,6 +30,8 @@ import {
 } from '../../lib/garden';
 import type { Plant } from '@verdescan/shared';
 
+import { PlantDetailView } from './PlantDetailView';
+
 export interface PlantsViewProps {
   onOpenScan?: () => void;
 }
@@ -55,8 +57,36 @@ const SAMPLE_PLANTS: (Partial<Plant> & { image: string; variety: string })[] = [
     environment: 'Indoor / Windowsill',
     location: 'indoor',
     sunExposure: 'partial',
+    currentStage: 'vegetative',
     createdAt: '2025-01-24T10:00:00Z',
-    image: 'https://images.unsplash.com/photo-1593482892290-f54927ae1bf6?auto=format&fit=crop&w=300&q=80',
+    image: 'https://images.unsplash.com/photo-1593482892290-f54927ae1bf6?auto=format&fit=crop&w=600&q=80',
+    milestones: [
+      {
+        id: 'ms-snake-1',
+        plantId: 'sample-snake-plant',
+        stage: 'seedling',
+        title: 'Initial Nursery Repotting',
+        notes: 'Potted in porous succulent loam with 30% perlite for sharp drainage.',
+        photoUrl: 'https://images.unsplash.com/photo-1593482892290-f54927ae1bf6?auto=format&fit=crop&w=600&q=80',
+        heightCm: 15,
+        healthStatus: 'healthy',
+        loggedAt: '2025-01-24',
+      },
+      {
+        id: 'ms-snake-2',
+        plantId: 'sample-snake-plant',
+        stage: 'vegetative',
+        title: 'New Center Spear Emergence',
+        notes: 'Vertical yellow-margined spear expanding vigorously with high cuticle firmness.',
+        photoUrl: 'https://images.unsplash.com/photo-1593482892290-f54927ae1bf6?auto=format&fit=crop&w=600&q=80',
+        heightCm: 22,
+        healthStatus: 'healthy',
+        aiIdentified: true,
+        aiConfidence: 0.96,
+        aiBotanicalFeatures: ['Upright succulent swords', 'Variegated golden margins', 'Deep chlorophyll bands'],
+        loggedAt: '2025-02-14',
+      },
+    ],
   },
   {
     id: 'sample-zz-plant',
@@ -69,8 +99,33 @@ const SAMPLE_PLANTS: (Partial<Plant> & { image: string; variety: string })[] = [
     environment: 'Indoor / Windowsill',
     location: 'indoor',
     sunExposure: 'shade',
+    currentStage: 'vegetative',
     createdAt: '2025-01-24T10:00:00Z',
-    image: 'https://images.unsplash.com/photo-1632490518543-9828236df7a3?auto=format&fit=crop&w=300&q=80',
+    image: 'https://images.unsplash.com/photo-1632490518543-9828236df7a3?auto=format&fit=crop&w=600&q=80',
+    milestones: [
+      {
+        id: 'ms-zz-1',
+        plantId: 'sample-zz-plant',
+        stage: 'seedling',
+        title: 'Rhizome Tubers Rooted',
+        notes: 'Water rooted cutting moved to chunky aroid mix.',
+        photoUrl: 'https://images.unsplash.com/photo-1632490518543-9828236df7a3?auto=format&fit=crop&w=600&q=80',
+        heightCm: 12,
+        healthStatus: 'healthy',
+        loggedAt: '2025-01-24',
+      },
+      {
+        id: 'ms-zz-2',
+        plantId: 'sample-zz-plant',
+        stage: 'vegetative',
+        title: 'Glossy Pinnate Leaf Stem',
+        notes: 'Bright lime new shoot unfurled and turning deep emerald.',
+        photoUrl: 'https://images.unsplash.com/photo-1632490518543-9828236df7a3?auto=format&fit=crop&w=600&q=80',
+        heightCm: 20,
+        healthStatus: 'healthy',
+        loggedAt: '2025-02-10',
+      },
+    ],
   },
   {
     id: 'sample-spider-plant',
@@ -78,13 +133,52 @@ const SAMPLE_PLANTS: (Partial<Plant> & { image: string; variety: string })[] = [
     nickname: 'Spider Plant',
     variety: 'Chlorophytum comosum',
     cropVariety: 'Vittatum Striped',
-    plantingDate: '2025-01-24',
+    plantingDate: '2025-01-10',
     source: 'Packaged Certified Seeds',
     environment: 'Container / Pot',
     location: 'container',
     sunExposure: 'partial',
-    createdAt: '2025-01-24T10:00:00Z',
-    image: 'https://images.unsplash.com/photo-1572688484438-313a6e50c333?auto=format&fit=crop&w=300&q=80',
+    currentStage: 'flowering',
+    createdAt: '2025-01-10T10:00:00Z',
+    image: 'https://images.unsplash.com/photo-1572688484438-313a6e50c333?auto=format&fit=crop&w=600&q=80',
+    milestones: [
+      {
+        id: 'ms-spider-1',
+        plantId: 'sample-spider-plant',
+        stage: 'seedling',
+        title: 'Sprout & Linear Leaves',
+        notes: 'Pale green striped blades emerged from seed tray.',
+        photoUrl: 'https://images.unsplash.com/photo-1572688484438-313a6e50c333?auto=format&fit=crop&w=600&q=80',
+        heightCm: 8,
+        healthStatus: 'healthy',
+        loggedAt: '2025-01-10',
+      },
+      {
+        id: 'ms-spider-2',
+        plantId: 'sample-spider-plant',
+        stage: 'vegetative',
+        title: 'Arching Leaf Rosette',
+        notes: 'Dense cascade of variegated leaves formed.',
+        photoUrl: 'https://images.unsplash.com/photo-1572688484438-313a6e50c333?auto=format&fit=crop&w=600&q=80',
+        heightCm: 18,
+        healthStatus: 'healthy',
+        loggedAt: '2025-01-28',
+      },
+      {
+        id: 'ms-spider-3',
+        plantId: 'sample-spider-plant',
+        stage: 'flowering',
+        title: 'Runner Stolon & Tiny White Blossoms',
+        notes: 'Long arching stolon produced with white star flowers and baby plantlets.',
+        photoUrl: 'https://images.unsplash.com/photo-1572688484438-313a6e50c333?auto=format&fit=crop&w=600&q=80',
+        heightCm: 25,
+        healthStatus: 'healthy',
+        aiIdentified: true,
+        aiConfidence: 0.94,
+        aiBotanicalFeatures: ['Stolon runner shoot', 'Small hexamerous white flowers', 'Adventitious root primordia'],
+        loggedAt: '2025-02-20',
+      },
+    ],
   },
   {
     id: 'sample-peace-lily',
@@ -92,13 +186,41 @@ const SAMPLE_PLANTS: (Partial<Plant> & { image: string; variety: string })[] = [
     nickname: 'Peace Lily',
     variety: 'Spathiphyllum spp',
     cropVariety: 'Mauna Loa Supreme',
-    plantingDate: '2025-01-24',
+    plantingDate: '2025-01-15',
     source: 'Saved from Fruit',
     environment: 'Container / Pot',
     location: 'indoor',
     sunExposure: 'shade',
-    createdAt: '2025-01-24T10:00:00Z',
-    image: 'https://images.unsplash.com/photo-1593691509543-c55fb32e7355?auto=format&fit=crop&w=300&q=80',
+    currentStage: 'flowering',
+    createdAt: '2025-01-15T10:00:00Z',
+    image: 'https://images.unsplash.com/photo-1593691509543-c55fb32e7355?auto=format&fit=crop&w=600&q=80',
+    milestones: [
+      {
+        id: 'ms-peace-1',
+        plantId: 'sample-peace-lily',
+        stage: 'vegetative',
+        title: 'Glossy Deep Emerald Canopy',
+        notes: 'Foliage expanded with prominent venation in filtered shade.',
+        photoUrl: 'https://images.unsplash.com/photo-1593691509543-c55fb32e7355?auto=format&fit=crop&w=600&q=80',
+        heightCm: 28,
+        healthStatus: 'healthy',
+        loggedAt: '2025-01-15',
+      },
+      {
+        id: 'ms-peace-2',
+        plantId: 'sample-peace-lily',
+        stage: 'flowering',
+        title: 'Erect White Flower Spathe & Spadix',
+        notes: 'Magnificent creamy white spathe unfurled with active central spadix.',
+        photoUrl: 'https://images.unsplash.com/photo-1593691509543-c55fb32e7355?auto=format&fit=crop&w=600&q=80',
+        heightCm: 35,
+        healthStatus: 'healthy',
+        aiIdentified: true,
+        aiConfidence: 0.97,
+        aiBotanicalFeatures: ['White oval spathe bract', 'Central columnar spadix', 'High leaf turgor'],
+        loggedAt: '2025-02-18',
+      },
+    ],
   },
 ];
 
@@ -123,6 +245,8 @@ export function PlantsView({ onOpenScan }: PlantsViewProps) {
   const [activeTab, setActiveTab] = useState<'plants' | 'plots' | 'reminder'>('plants');
   const [plants, setPlants] = useState<Plant[]>([]);
   const [plots, setPlots] = useState<GardenPlot[]>([]);
+  const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
+  const selectedPlant = plants.find((p) => p.id === selectedPlantId) || null;
 
   // Distinct modal visibility states for Plant vs Room/Plot
   const [isAddPlantModalOpen, setIsAddPlantModalOpen] = useState(false);
@@ -342,156 +466,202 @@ export function PlantsView({ onOpenScan }: PlantsViewProps) {
 
       {/* TAB 1: MY PLANTS */}
       {activeTab === 'plants' && (
-        <div className="space-y-4">
-          {plants.length === 0 ? (
-            /* Empty State */
-            <div className="bg-white rounded-3xl border border-[#E6EBE4] p-8 text-center space-y-6 shadow-xs my-4">
-              <div className="relative w-36 h-40 mx-auto flex items-end justify-center">
-                <svg viewBox="0 0 120 140" className="w-32 h-36">
-                  <path d="M60 70 Q40 30 20 20 Q50 30 55 70" fill="#78C441" stroke="#5EA832" strokeWidth="1.5" />
-                  <path d="M60 70 Q80 30 100 20 Q70 30 65 70" fill="#78C441" stroke="#5EA832" strokeWidth="1.5" />
-                  <path d="M60 70 Q60 10 60 5 Q65 30 60 70" fill="#A3D995" stroke="#5EA832" strokeWidth="1.5" />
-                  <rect x="40" y="70" width="40" height="35" rx="8" fill="#88C057" />
-                  <rect x="38" y="68" width="44" height="6" rx="3" fill="#A3D995" />
-                  <line x1="42" y1="105" x2="35" y2="135" stroke="#78716C" strokeWidth="3" />
-                  <line x1="78" y1="105" x2="85" y2="135" stroke="#78716C" strokeWidth="3" />
-                </svg>
-              </div>
+        selectedPlant ? (
+          <PlantDetailView
+            plant={selectedPlant}
+            onBack={() => setSelectedPlantId(null)}
+            onOpenScan={onOpenScan}
+            onSetReminder={(name) => {
+              setReminderPlant(name);
+              setActiveTab('reminder');
+              setIsReminderModalOpen(true);
+            }}
+          />
+        ) : (
+          <div className="space-y-4">
+            {plants.length === 0 ? (
+              /* Empty State */
+              <div className="bg-white rounded-3xl border border-[#E6EBE4] p-8 text-center space-y-6 shadow-xs my-4">
+                <div className="relative w-36 h-40 mx-auto flex items-end justify-center">
+                  <svg viewBox="0 0 120 140" className="w-32 h-36">
+                    <path d="M60 70 Q40 30 20 20 Q50 30 55 70" fill="#78C441" stroke="#5EA832" strokeWidth="1.5" />
+                    <path d="M60 70 Q80 30 100 20 Q70 30 65 70" fill="#78C441" stroke="#5EA832" strokeWidth="1.5" />
+                    <path d="M60 70 Q60 10 60 5 Q65 30 60 70" fill="#A3D995" stroke="#5EA832" strokeWidth="1.5" />
+                    <rect x="40" y="70" width="40" height="35" rx="8" fill="#88C057" />
+                    <rect x="38" y="68" width="44" height="6" rx="3" fill="#A3D995" />
+                    <line x1="42" y1="105" x2="35" y2="135" stroke="#78716C" strokeWidth="3" />
+                    <line x1="78" y1="105" x2="85" y2="135" stroke="#78716C" strokeWidth="3" />
+                  </svg>
+                </div>
 
-              <div className="space-y-1">
-                <h3 className="text-base font-extrabold text-[#19201D]">No plants in the garden</h3>
-                <p className="text-xs text-[#5E6D65]">Add plants or set up your growing rooms/plots</p>
-              </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-extrabold text-[#19201D]">No plants in the garden</h3>
+                  <p className="text-xs text-[#5E6D65]">Add plants or set up your growing rooms/plots</p>
+                </div>
 
-              <div className="space-y-2.5 max-w-xs mx-auto">
-                <button
-                  type="button"
-                  onClick={() => setIsAddPlantModalOpen(true)}
-                  className="touch-target w-full bg-[#78C441] hover:bg-[#6BB536] text-white font-extrabold text-xs py-3.5 rounded-2xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-h-[44px]"
-                >
-                  <Plus className="w-4 h-4 stroke-[3]" />
-                  <span>+ Add plant</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsAddPlotModalOpen(true)}
-                  className="touch-target w-full bg-white hover:bg-stone-50 border border-[#E6EBE4] text-[#19201D] font-bold text-xs py-3.5 rounded-2xl flex items-center justify-center gap-1.5 transition-all min-h-[44px]"
-                >
-                  <Home className="w-4 h-4 text-[#5E6D65]" />
-                  <span>+ Add room / plot</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            /* Populated Plants Grid */
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#5E6D65]">
-                  {plants.length} plant{plants.length > 1 ? 's' : ''} in monitoring
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsAddPlotModalOpen(true)}
-                    className="touch-target text-xs font-bold text-[#1D4ED8] bg-[#EBF5FF] hover:bg-[#dbeafe] px-2.5 py-1.5 rounded-xl transition-colors flex items-center gap-1 min-h-[36px]"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Plot</span>
-                  </button>
+                <div className="space-y-2.5 max-w-xs mx-auto">
                   <button
                     type="button"
                     onClick={() => setIsAddPlantModalOpen(true)}
-                    className="touch-target text-xs font-bold text-[#78C441] bg-[#D8F3DC]/70 hover:bg-[#D8F3DC] px-3 py-1.5 rounded-xl transition-colors flex items-center gap-1 min-h-[36px]"
+                    className="touch-target w-full bg-[#78C441] hover:bg-[#6BB536] text-white font-extrabold text-xs py-3.5 rounded-2xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-h-[44px]"
                   >
-                    <Plus className="w-3.5 h-3.5 stroke-[3]" />
-                    <span>Add plant</span>
+                    <Plus className="w-4 h-4 stroke-[3]" />
+                    <span>+ Add plant</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsAddPlotModalOpen(true)}
+                    className="touch-target w-full bg-white hover:bg-stone-50 border border-[#E6EBE4] text-[#19201D] font-bold text-xs py-3.5 rounded-2xl flex items-center justify-center gap-1.5 transition-all min-h-[44px]"
+                  >
+                    <Home className="w-4 h-4 text-[#5E6D65]" />
+                    <span>+ Add room / plot</span>
                   </button>
                 </div>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {plants.map((plant) => {
-                  const sampleMatch = SAMPLE_PLANTS.find(
-                    (s) => s.id === plant.id || s.nickname?.toLowerCase() === plant.nickname?.toLowerCase()
-                  );
-                  const plantImg =
-                    sampleMatch?.image ||
-                    'https://images.unsplash.com/photo-1545241047-6083a3684587?auto=format&fit=crop&w=300&q=80';
-                  const dateStr = plant.plantingDate
-                    ? plant.plantingDate
-                    : plant.createdAt
-                    ? new Date(plant.createdAt as string).toLocaleDateString('en-GB')
-                    : '2025-01-24';
-
-                  const varietyDisplay = plant.cropVariety || sampleMatch?.cropVariety || plant.cropId.replace(/-/g, ' ');
-                  const sourceDisplay = plant.source || sampleMatch?.source || 'Packaged Seeds';
-                  const environmentDisplay = plant.environment || sampleMatch?.environment || 'Container / Pot';
-
-                  return (
-                    <div
-                      key={plant.id}
-                      className="bg-white rounded-2xl p-3.5 border border-[#E6EBE4] shadow-2xs space-y-2.5 flex flex-col justify-between"
+            ) : (
+              /* Populated Plants Grid */
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#5E6D65]">
+                    {plants.length} plant{plants.length > 1 ? 's' : ''} in monitoring
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsAddPlotModalOpen(true)}
+                      className="touch-target text-xs font-bold text-[#1D4ED8] bg-[#EBF5FF] hover:bg-[#dbeafe] px-2.5 py-1.5 rounded-xl transition-colors flex items-center gap-1 min-h-[36px]"
                     >
-                      <div className="space-y-2.5">
-                        <div className="relative aspect-video sm:aspect-square w-full rounded-xl overflow-hidden bg-stone-50 border border-stone-100">
-                          <img
-                            src={plantImg}
-                            alt={plant.nickname || 'Plant'}
-                            className="w-full h-full object-cover"
-                          />
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Plot</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAddPlantModalOpen(true)}
+                      className="touch-target text-xs font-bold text-[#78C441] bg-[#D8F3DC]/70 hover:bg-[#D8F3DC] px-3 py-1.5 rounded-xl transition-colors flex items-center gap-1 min-h-[36px]"
+                    >
+                      <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>Add plant</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {plants.map((plant) => {
+                    const sampleMatch = SAMPLE_PLANTS.find(
+                      (s) => s.id === plant.id || s.nickname?.toLowerCase() === plant.nickname?.toLowerCase()
+                    );
+                    const plantImg =
+                      plant.primaryPhotoUrl ||
+                      sampleMatch?.image ||
+                      'https://images.unsplash.com/photo-1545241047-6083a3684587?auto=format&fit=crop&w=400&q=80';
+                    const dateStr = plant.plantingDate
+                      ? plant.plantingDate
+                      : plant.createdAt
+                      ? new Date(plant.createdAt as string).toLocaleDateString('en-GB')
+                      : '2025-01-24';
+
+                    const varietyDisplay = plant.cropVariety || sampleMatch?.cropVariety || plant.cropId.replace(/-/g, ' ');
+                    const sourceDisplay = plant.source || sampleMatch?.source || 'Packaged Seeds';
+                    const environmentDisplay = plant.environment || sampleMatch?.environment || 'Container / Pot';
+                    const currentStageDisplay = plant.currentStage || sampleMatch?.currentStage || 'vegetative';
+                    const milestoneCount = plant.milestones?.length ?? sampleMatch?.milestones?.length ?? 0;
+
+                    return (
+                      <div
+                        key={plant.id}
+                        className="bg-white rounded-2xl p-3.5 border border-[#E6EBE4] shadow-2xs space-y-2.5 flex flex-col justify-between hover:border-[#CBD5E1] transition-all"
+                      >
+                        <div className="space-y-2.5">
+                          <div
+                            onClick={() => setSelectedPlantId(plant.id)}
+                            className="relative aspect-video sm:aspect-square w-full rounded-xl overflow-hidden bg-stone-50 border border-stone-100 cursor-pointer group"
+                          >
+                            <img
+                              src={plantImg}
+                              alt={plant.nickname || 'Plant'}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeletePlant(plant.id);
+                              }}
+                              className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[#BC4749] text-white flex items-center justify-center shadow-sm hover:scale-105 active:scale-95 transition-all touch-target"
+                              title="Remove plant"
+                              aria-label="Remove plant"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+
+                            {/* Stage Pill */}
+                            <div className="absolute top-2 left-2 bg-[#1A3B29]/85 backdrop-blur-md text-white text-[10px] font-extrabold px-2 py-0.5 rounded-lg flex items-center gap-1 shadow-xs capitalize">
+                              <span>🌱</span>
+                              <span>{currentStageDisplay}</span>
+                            </div>
+
+                            <div className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-md text-white text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1">
+                              <Layers className="w-3 h-3 text-[#78C441]" />
+                              <span>{environmentDisplay}</span>
+                            </div>
+
+                            {milestoneCount > 0 && (
+                              <div className="absolute bottom-2 right-2 bg-black/70 backdrop-blur-md text-[#86EFAC] text-[10px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+                                <span>📸 {milestoneCount}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div
+                            onClick={() => setSelectedPlantId(plant.id)}
+                            className="space-y-1 cursor-pointer"
+                          >
+                            <h4 className="font-extrabold text-sm text-[#19201D] leading-tight hover:text-[#78C441] transition-colors">
+                              {plant.nickname || 'Unnamed Plant'}
+                            </h4>
+
+                            <div className="flex items-center gap-1 text-[11px] text-[#5E6D65] font-semibold">
+                              <Tag className="w-3 h-3 text-[#78C441] shrink-0" />
+                              <span className="truncate">Variety: {varietyDisplay}</span>
+                            </div>
+
+                            <div className="flex items-center gap-1 text-[11px] text-[#8C9B90]">
+                              <Calendar className="w-3 h-3 text-stone-400 shrink-0" />
+                              <span>Planted: {dateStr}</span>
+                            </div>
+
+                            <div className="flex items-center gap-1 text-[10px] text-[#2D6A4F] bg-[#D8F3DC]/60 px-2 py-0.5 rounded-lg w-fit mt-1">
+                              <Package className="w-3 h-3 text-[#2D6A4F]" />
+                              <span className="truncate">{sourceDisplay}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 pt-1">
                           <button
                             type="button"
-                            onClick={() => handleDeletePlant(plant.id)}
-                            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[#BC4749] text-white flex items-center justify-center shadow-sm hover:scale-105 active:scale-95 transition-all touch-target"
-                            title="Remove plant"
-                            aria-label="Remove plant"
+                            onClick={() => setSelectedPlantId(plant.id)}
+                            className="touch-target bg-[#E8F5E9] hover:bg-[#D8F3DC] text-[#2D6A4F] font-extrabold text-[11px] py-2 rounded-xl transition-all shadow-2xs min-h-[38px] flex items-center justify-center gap-1"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Timeline &amp; Logs</span>
                           </button>
-
-                          <div className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-md text-white text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1">
-                            <Layers className="w-3 h-3 text-[#78C441]" />
-                            <span>{environmentDisplay}</span>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1">
-                          <h4 className="font-extrabold text-sm text-[#19201D] leading-tight">
-                            {plant.nickname || 'Unnamed Plant'}
-                          </h4>
-
-                          <div className="flex items-center gap-1 text-[11px] text-[#5E6D65] font-semibold">
-                            <Tag className="w-3 h-3 text-[#78C441] shrink-0" />
-                            <span className="truncate">Variety: {varietyDisplay}</span>
-                          </div>
-
-                          <div className="flex items-center gap-1 text-[11px] text-[#8C9B90]">
-                            <Calendar className="w-3 h-3 text-stone-400 shrink-0" />
-                            <span>Planted: {dateStr}</span>
-                          </div>
-
-                          <div className="flex items-center gap-1 text-[10px] text-[#2D6A4F] bg-[#D8F3DC]/60 px-2 py-0.5 rounded-lg w-fit mt-1">
-                            <Package className="w-3 h-3 text-[#2D6A4F]" />
-                            <span className="truncate">{sourceDisplay}</span>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={onOpenScan}
+                            className="touch-target bg-[#78C441] hover:bg-[#6BB536] text-white font-bold text-[11px] py-2 rounded-xl transition-all shadow-2xs min-h-[38px] flex items-center justify-center gap-1"
+                          >
+                            <span>Inspect</span>
+                          </button>
                         </div>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={onOpenScan}
-                        className="touch-target w-full bg-[#78C441] hover:bg-[#6BB536] text-white font-bold text-[11px] py-2 rounded-xl transition-all shadow-2xs min-h-[38px] flex items-center justify-center gap-1"
-                      >
-                        <span>Scan & Inspect</span>
-                      </button>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )
       )}
 
       {/* TAB 2: ROOMS & PLOTS (Dedicated room & garden space management) */}

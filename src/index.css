@@ -40,3 +40,72 @@ input[type="button"],
 input[type="submit"] {
   min-height: 44px;
 }
+
+@keyframes verdescanEmblemEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes verdescanOutlineDraw {
+  0% {
+    stroke-dashoffset: 320;
+    opacity: 0.45;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes verdescanGlowReveal {
+  0%,
+  55% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+.verdescan-emblem-enter {
+  animation: verdescanEmblemEnter 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.verdescan-outline-text {
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+  animation: verdescanOutlineDraw 1.95s cubic-bezier(0.22, 1, 0.36, 1) 0.25s forwards;
+}
+
+.verdescan-outline-glow {
+  opacity: 0;
+  animation: verdescanGlowReveal 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verdescan-emblem-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .verdescan-outline-text {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+
+  .verdescan-outline-glow {
+    animation: none;
+    opacity: 0.35;
+  }
+}

@@ -1,6 +1,6 @@
 // Garden and Crops Store with Dexie persistence and real-time subscription
 import { db } from './db';
-import type { Plant } from '@verdescan/shared';
+import type { Plant, PlantGrowthMilestone, PlantLifeStage } from '@verdescan/shared';
 import { KB_CROPS } from '@verdescan/kb';
 
 const CUSTOM_CROPS_KEY = 'verdescan_custom_crops';
@@ -147,6 +147,114 @@ export async function addGardenPlant(plant: Plant): Promise<void> {
 
 export async function deleteGardenPlant(id: string): Promise<void> {
   await db.plants.delete(id);
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(`${MILESTONES_STORAGE_PREFIX}${id}`);
+    window.dispatchEvent(new CustomEvent(GARDEN_UPDATED_EVENT));
+  }
+}
+
+// T-090: Plant Growth Milestones & Longitudinal Development Store
+const MILESTONES_STORAGE_PREFIX = 'verdescan_milestones_';
+
+export function getLocalMilestones(plantId: string): PlantGrowthMilestone[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(`${MILESTONES_STORAGE_PREFIX}${plantId}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalMilestones(plantId: string, milestones: PlantGrowthMilestone[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(`${MILESTONES_STORAGE_PREFIX}${plantId}`, JSON.stringify(milestones));
+  } catch (e) {
+    console.warn('Failed to save milestones in localStorage:', e);
+  }
+}
+
+export async function getPlantMilestones(plantId: string): Promise<PlantGrowthMilestone[]> {
+  try {
+    const plant = await db.plants.get(plantId);
+    if (plant?.milestones && plant.milestones.length > 0) {
+      return plant.milestones;
+    }
+  } catch (e) {
+    console.warn('Error reading plant from db:', e);
+  }
+  return getLocalMilestones(plantId);
+}
+
+export async function addPlantMilestone(plantId: string, milestone: PlantGrowthMilestone): Promise<void> {
+  const current = await getPlantMilestones(plantId);
+  const updated = [milestone, ...current.filter((m) => m.id !== milestone.id)];
+  updated.sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime());
+
+  saveLocalMilestones(plantId, updated);
+
+  try {
+    const plant = await db.plants.get(plantId);
+    if (plant) {
+      plant.milestones = updated;
+      plant.currentStage = milestone.stage;
+      plant.stageUpdatedAt = milestone.loggedAt;
+      if (milestone.photoUrl) {
+        plant.primaryPhotoUrl = milestone.photoUrl;
+      }
+      await db.plants.put(plant);
+    }
+  } catch (e) {
+    console.warn('Could not update plant in db:', e);
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(GARDEN_UPDATED_EVENT));
+  }
+}
+
+export async function deletePlantMilestone(plantId: string, milestoneId: string): Promise<void> {
+  const current = await getPlantMilestones(plantId);
+  const updated = current.filter((m) => m.id !== milestoneId);
+  saveLocalMilestones(plantId, updated);
+
+  try {
+    const plant = await db.plants.get(plantId);
+    if (plant) {
+      plant.milestones = updated;
+      if (updated.length > 0) {
+        plant.currentStage = updated[0].stage;
+      }
+      await db.plants.put(plant);
+    }
+  } catch (e) {
+    console.warn('Could not update plant in db:', e);
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(GARDEN_UPDATED_EVENT));
+  }
+}
+
+export async function updatePlantStage(
+  plantId: string,
+  stage: PlantLifeStage,
+  meta?: { confidence?: number; photoUrl?: string }
+): Promise<void> {
+  try {
+    const plant = await db.plants.get(plantId);
+    if (plant) {
+      plant.currentStage = stage;
+      plant.stageUpdatedAt = new Date().toISOString();
+      if (meta?.confidence !== undefined) plant.stageConfidence = meta.confidence;
+      if (meta?.photoUrl) plant.primaryPhotoUrl = meta.photoUrl;
+      await db.plants.put(plant);
+    }
+  } catch (e) {
+    console.warn('Could not update plant stage in db:', e);
+  }
+
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(GARDEN_UPDATED_EVENT));
   }

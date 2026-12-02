@@ -60,6 +60,34 @@ export type PlantLocation = z.infer<typeof PlantLocationSchema>;
 export const SunExposureSchema = z.enum(['full', 'partial', 'shade']);
 export type SunExposure = z.infer<typeof SunExposureSchema>;
 
+// T-085: Plant Life Stages from Seedling to Mature
+export const PlantLifeStageSchema = z.enum([
+  'seedling', // Sprout / cotyledons / 1st-2nd true leaves
+  'vegetative', // Active foliar growth & tillering/branching
+  'flowering', // Flower buds / anthesis
+  'fruiting', // Pod/berry development
+  'mature', // Full blown adult plant / harvest ready
+]);
+export type PlantLifeStage = z.infer<typeof PlantLifeStageSchema>;
+
+// T-090: Longitudinal Plant Growth Milestones with Photos & Botanical Markers
+export const PlantGrowthMilestoneSchema = z.object({
+  id: z.string(),
+  plantId: z.string(),
+  stage: PlantLifeStageSchema,
+  title: z.string(),
+  notes: z.string().optional(),
+  photoUrl: z.string().optional(),
+  heightCm: z.number().optional(),
+  healthStatus: z.enum(['healthy', 'attention_needed', 'stressed']).default('healthy'),
+  aiIdentified: z.boolean().optional(),
+  aiConfidence: z.number().min(0).max(1).optional(),
+  aiBotanicalFeatures: z.array(z.string()).optional(),
+  loggedAt: z.string(), // ISO date string (YYYY-MM-DD or ISO timestamp)
+  createdAt: TimestampSchema.optional(),
+});
+export type PlantGrowthMilestone = z.infer<typeof PlantGrowthMilestoneSchema>;
+
 export const PlantSchema = z.object({
   id: z.string(),
   cropId: z.string(), // kb_crops id
@@ -71,6 +99,11 @@ export const PlantSchema = z.object({
   plantingDate: z.string().optional(),
   source: z.string().optional(),
   environment: z.string().optional(),
+  currentStage: PlantLifeStageSchema.optional(),
+  stageUpdatedAt: z.string().optional(),
+  stageConfidence: z.number().min(0).max(1).optional(),
+  primaryPhotoUrl: z.string().optional(),
+  milestones: z.array(PlantGrowthMilestoneSchema).optional(),
   createdAt: TimestampSchema,
 });
 export type Plant = z.infer<typeof PlantSchema>;
@@ -436,4 +469,41 @@ export const SoilMoistureAlertSchema = z.object({
   dismissed: z.boolean(),
 });
 export type SoilMoistureAlert = z.infer<typeof SoilMoistureAlertSchema>;
+
+// T-085: Plant Species Identification Output Schema
+
+export const PlantIdentificationResultSchema = z.object({
+  id: z.string(),
+  commonName: z.string(),
+  scientificName: z.string(),
+  family: z.string(),
+  genus: z.string().optional(),
+  growthStage: PlantLifeStageSchema,
+  stageConfidence: z.number().min(0).max(1),
+  confidence: z.number().min(0).max(1),
+  stageDescription: z.string(),
+  botanicalFeatures: z.array(z.string()),
+  careRecommendations: z.object({
+    sunlight: z.string(),
+    watering: z.string(),
+    soilAndNutrition: z.string(),
+    stageWatchouts: z.string(),
+  }),
+  healthAssessment: z.enum(['healthy', 'attention_needed', 'stressed']).default('healthy'),
+  healthNotes: z.string().optional(),
+  suggestedCropId: z.string().optional(),
+  alternativeMatches: z
+    .array(
+      z.object({
+        commonName: z.string(),
+        scientificName: z.string(),
+        confidence: z.number().min(0).max(1),
+      })
+    )
+    .optional(),
+  isSeedling: z.boolean(),
+  timestamp: z.number().optional(),
+});
+export type PlantIdentificationResult = z.infer<typeof PlantIdentificationResultSchema>;
+
 

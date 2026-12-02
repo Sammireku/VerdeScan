@@ -1,9 +1,10 @@
-// Full screen / sheet modal for Scan & Plant Health Diagnosis
+// Full screen / sheet modal for Scan & Plant Health Diagnosis & Botanical Identification
 import React, { useState } from 'react';
 import { X, ArrowLeft, RotateCcw } from 'lucide-react';
 import { CameraWizard } from './CameraWizard';
 import { ResultView } from './ResultView';
-import type { Locale, SubmitDiagnosisRes } from '@verdescan/shared';
+import { PlantIdentificationResultView } from './PlantIdentificationResultView';
+import type { Locale, SubmitDiagnosisRes, PlantIdentificationResult } from '@verdescan/shared';
 
 export interface ScanModalProps {
   isOpen: boolean;
@@ -11,6 +12,8 @@ export interface ScanModalProps {
   locale: Locale;
   isOnline: boolean;
   initialMode?: 'identify' | 'diagnose';
+  onNavigateTab?: (tab: 'garden' | 'guides') => void;
+  onAskBotanist?: (query: string) => void;
 }
 
 export function ScanModal({
@@ -19,21 +22,41 @@ export function ScanModal({
   locale,
   isOnline,
   initialMode = 'diagnose',
+  onNavigateTab,
+  onAskBotanist,
 }: ScanModalProps) {
-  const [currentResult, setCurrentResult] = useState<SubmitDiagnosisRes | null>(null);
+  const [currentDiagnosisResult, setCurrentDiagnosisResult] = useState<SubmitDiagnosisRes | null>(null);
+  const [currentPlantResult, setCurrentPlantResult] = useState<PlantIdentificationResult | null>(null);
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
+  const [activeMode, setActiveMode] = useState<'identify' | 'diagnose'>(initialMode);
 
   if (!isOpen) return null;
 
   const handleDiagnosisComplete = (res: SubmitDiagnosisRes, thumb?: string) => {
-    setCurrentResult(res);
+    setCurrentDiagnosisResult(res);
+    setCurrentPlantResult(null);
+    setThumbnailUrl(thumb || null);
+  };
+
+  const handlePlantIdentified = (res: PlantIdentificationResult, thumb?: string) => {
+    setCurrentPlantResult(res);
+    setCurrentDiagnosisResult(null);
     setThumbnailUrl(thumb || null);
   };
 
   const handleReset = () => {
-    setCurrentResult(null);
+    setCurrentDiagnosisResult(null);
+    setCurrentPlantResult(null);
     setThumbnailUrl(null);
   };
+
+  const handleScanForDiseaseFromPlant = (_cropId: string, _plantName: string) => {
+    setCurrentPlantResult(null);
+    setCurrentDiagnosisResult(null);
+    setActiveMode('diagnose');
+  };
+
+  const hasResult = Boolean(currentDiagnosisResult || currentPlantResult);
 
   return (
     <div
@@ -54,7 +77,7 @@ export function ScanModal({
         {/* Modal Top Bar */}
         <div className="bg-white border-b border-[#E6EBE4] px-4 py-3 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
-            {currentResult ? (
+            {hasResult ? (
               <button
                 type="button"
                 onClick={handleReset}
@@ -66,20 +89,26 @@ export function ScanModal({
             ) : null}
             <div>
               <h3 className="font-extrabold text-sm text-[#19201D] leading-tight">
-                {currentResult
+                {currentPlantResult
+                  ? 'Plant Species Classification'
+                  : currentDiagnosisResult
                   ? 'Diagnosis Assessment'
-                  : initialMode === 'identify'
-                  ? 'Identify Plant Species'
+                  : activeMode === 'identify'
+                  ? 'Plant Species & Growth Stage'
                   : 'Scan Crop Problem & Health'}
               </h3>
               <p className="text-[10px] text-[#5E6D65]">
-                {currentResult ? 'Reviewed Agronomy Guidance' : 'EXIF Stripped • Daylight Photography'}
+                {currentPlantResult
+                  ? 'Botanical Taxon & Stage Care'
+                  : currentDiagnosisResult
+                  ? 'Reviewed Agronomy Guidance'
+                  : 'EXIF Stripped • Daylight Photography'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {currentResult && (
+            {hasResult && (
               <button
                 type="button"
                 onClick={handleReset}
@@ -103,9 +132,24 @@ export function ScanModal({
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {currentResult ? (
+          {currentPlantResult ? (
+            <PlantIdentificationResultView
+              result={currentPlantResult}
+              thumbnailUrl={thumbnailUrl}
+              onReset={handleReset}
+              onScanForDisease={handleScanForDiseaseFromPlant}
+              onAskBotanist={
+                onAskBotanist
+                  ? (plantName, stage) =>
+                      onAskBotanist(
+                        `What are the best organic agronomic care practices for ${plantName} in its ${stage} developmental growth stage?`
+                      )
+                  : undefined
+              }
+            />
+          ) : currentDiagnosisResult ? (
             <ResultView
-              result={currentResult}
+              result={currentDiagnosisResult}
               locale={locale}
               thumbnailUrl={thumbnailUrl}
               onReset={handleReset}
@@ -114,7 +158,10 @@ export function ScanModal({
             <CameraWizard
               locale={locale}
               isOnline={isOnline}
+              initialMode={activeMode}
               onDiagnosisComplete={handleDiagnosisComplete}
+              onPlantIdentified={handlePlantIdentified}
+              onNavigateTab={onNavigateTab}
               onClose={onClose}
             />
           )}
