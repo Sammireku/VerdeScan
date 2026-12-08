@@ -16,6 +16,7 @@ import {
   Droplets,
   Sprout,
   Grid,
+  BookOpen,
 } from 'lucide-react';
 import {
   getGardenPlants,
@@ -34,6 +35,7 @@ import { PlantDetailView } from './PlantDetailView';
 
 export interface PlantsViewProps {
   onOpenScan?: () => void;
+  onOpenDatabase?: () => void;
 }
 
 interface PlantReminder {
@@ -241,7 +243,7 @@ const ENVIRONMENT_OPTIONS = [
   'Indoor / Windowsill',
 ];
 
-export function PlantsView({ onOpenScan }: PlantsViewProps) {
+export function PlantsView({ onOpenScan, onOpenDatabase }: PlantsViewProps) {
   const [activeTab, setActiveTab] = useState<'plants' | 'plots' | 'reminder'>('plants');
   const [plants, setPlants] = useState<Plant[]>([]);
   const [plots, setPlots] = useState<GardenPlot[]>([]);
@@ -426,6 +428,27 @@ export function PlantsView({ onOpenScan }: PlantsViewProps) {
           </button>
         )}
       </div>
+
+      {/* Database Discovery Banner */}
+      {onOpenDatabase && (
+        <div
+          onClick={onOpenDatabase}
+          className="bg-gradient-to-r from-[#1A3B29] to-[#2D6A4F] text-white rounded-2xl p-3.5 shadow-2xs flex items-center justify-between gap-3 cursor-pointer hover:scale-[1.01] active:scale-95 transition-all"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-md flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5 text-[#78C441]" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-xs sm:text-sm text-white">Plant Identification Database</h3>
+              <p className="text-[10px] sm:text-[11px] text-stone-200">Browse 5 life stages &amp; botanical keys</p>
+            </div>
+          </div>
+          <span className="bg-[#78C441] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl shrink-0">
+            Browse &rarr;
+          </span>
+        </div>
+      )}
 
       {/* Segmented Control Pill: [ My plants ] | [ Rooms & Plots ] | [ Reminder ] */}
       <div className="bg-[#EBF0E9] p-1 rounded-2xl flex items-center max-w-md mx-auto">

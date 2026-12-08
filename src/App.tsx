@@ -16,6 +16,7 @@ import { OutbreakRadarView } from './features/radar/OutbreakRadarView';
 import { FieldReportModal } from './features/reports/FieldReportModal';
 import { SprayDosageCalculator } from './features/calculator/SprayDosageCalculator';
 import { HarvestTrackerModal } from './features/garden/HarvestTrackerModal';
+import { PlantDatabaseView } from './features/database/PlantDatabaseView';
 import { ScanModal } from './features/diagnose/ScanModal';
 import { PremiumModal } from './components/PremiumModal';
 import { AuthModal } from './components/AuthModal';
@@ -44,6 +45,7 @@ function MainAppShell() {
   const [isPlantCareOpen, setIsPlantCareOpen] = useState(false);
   const [isFindSeedsOpen, setIsFindSeedsOpen] = useState(false);
   const [isCommunityOpen, setIsCommunityOpen] = useState(false);
+  const [isDatabaseOpen, setIsDatabaseOpen] = useState(false);
 
   // Industry-Grade Agronomy Feature States
   const [isRecoveryOpen, setIsRecoveryOpen] = useState(false);
@@ -113,6 +115,7 @@ function MainAppShell() {
     setIsRecoveryOpen(false);
     setIsRadarOpen(false);
     setIsCalculatorOpen(false);
+    setIsDatabaseOpen(false);
   };
 
   const handleGoHome = () => {
@@ -188,6 +191,17 @@ function MainAppShell() {
         ) : isCalculatorOpen ? (
           /* Organic Spray & Dosage Calculator */
           <SprayDosageCalculator onClose={() => setIsCalculatorOpen(false)} />
+        ) : isDatabaseOpen ? (
+          /* In-App Plant Identification Database */
+          <PlantDatabaseView
+            onClose={() => setIsDatabaseOpen(false)}
+            onOpenScan={() => handleOpenScan('diagnose')}
+            onOpenBotanist={(query?: string) => {
+              setIsDatabaseOpen(false);
+              setBotanistInitialQuery(query);
+              setActiveTab('ai_expert');
+            }}
+          />
         ) : (
           /* Primary Tabs */
           <>
@@ -205,6 +219,7 @@ function MainAppShell() {
                 onOpenReport={() => setIsReportOpen(true)}
                 onOpenCalculator={() => setIsCalculatorOpen(true)}
                 onOpenHarvest={() => setIsHarvestOpen(true)}
+                onOpenDatabase={() => setIsDatabaseOpen(true)}
                 onGoHome={handleGoHome}
                 isSunlightMode={isSunlightMode}
                 onToggleSunlightMode={toggleSunlightMode}
@@ -232,7 +247,10 @@ function MainAppShell() {
             )}
 
             {activeTab === 'plants' && (
-              <PlantsView onOpenScan={() => handleOpenScan('diagnose')} />
+              <PlantsView
+                onOpenScan={() => handleOpenScan('diagnose')}
+                onOpenDatabase={() => setIsDatabaseOpen(true)}
+              />
             )}
           </>
         )}

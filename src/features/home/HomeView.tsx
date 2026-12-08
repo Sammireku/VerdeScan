@@ -54,6 +54,7 @@ export interface HomeViewProps {
   onGoHome?: () => void;
   isSunlightMode?: boolean;
   onToggleSunlightMode?: () => void;
+  onOpenDatabase?: () => void;
 }
 
 type SearchFilterTab = 'all' | 'plants' | 'diseases' | 'resources';
@@ -76,6 +77,7 @@ export function HomeView({
   onGoHome,
   isSunlightMode = false,
   onToggleSunlightMode,
+  onOpenDatabase,
 }: HomeViewProps) {
   const { currentUser } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
@@ -559,6 +561,27 @@ export function HomeView({
             <Scan className="w-4 h-4" />
             <span>Scan</span>
           </button>
+        </div>
+
+        {/* Card: Plant Identification Database */}
+        <div
+          onClick={onOpenDatabase}
+          className="bg-gradient-to-r from-[#1A3B29] to-[#2D6A4F] text-white rounded-3xl p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3 cursor-pointer hover:scale-[1.01] active:scale-95 transition-all"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center shrink-0">
+              <BookOpen className="w-6 h-6 text-[#78C441]" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-base text-white leading-tight">Plant Identification Database</h3>
+              <p className="text-xs text-stone-200 mt-0.5">Browse 5 life stages, botanical keys &amp; species</p>
+            </div>
+          </div>
+
+          <div className="bg-[#78C441] text-white font-extrabold text-xs px-4 py-2.5 rounded-full shadow-xs flex items-center gap-1 shrink-0">
+            <span>Explore</span>
+            <ChevronRight className="w-4 h-4" />
+          </div>
         </div>
 
         {/* Card 3: Try premium feature 🪴 */}
