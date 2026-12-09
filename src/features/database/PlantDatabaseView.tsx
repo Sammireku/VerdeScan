@@ -1,5 +1,5 @@
 // In-App Plant Database & Species Identification Encyclopedia View
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   BookOpen,
@@ -15,16 +15,22 @@ import {
   Sparkles,
   ArrowLeft,
   CheckCircle2,
+  Loader2,
+  Globe,
 } from 'lucide-react';
-import { CURATED_PLANT_IDENTIFICATIONS, type PlantLifeStage } from '../../lib/plant-identification';
+import {
+  CURATED_PLANT_IDENTIFICATIONS,
+  type PlantCandidateOption,
+} from '../../lib/plant-identification';
 import { addGardenPlant, saveCustomCrop } from '../../lib/garden';
-import type { Plant } from '@verdescan/shared';
+import type { Plant, PlantLifeStage } from '@verdescan/shared';
 import { triggerHaptic } from '../../lib/haptics';
 
 export interface PlantDatabaseViewProps {
   onClose: () => void;
   onOpenScan?: () => void;
   onAskBotanist?: (query?: string) => void;
+  onOpenBotanist?: (query?: string) => void;
 }
 
 interface DatabasePlantItem {
@@ -225,14 +231,111 @@ const DATABASE_PLANTS: DatabasePlantItem[] = [
   },
 ];
 
-export function PlantDatabaseView({ onClose, onOpenScan, onAskBotanist }: PlantDatabaseViewProps) {
+export function PlantDatabaseView({
+  onClose,
+  onOpenScan,
+  onAskBotanist,
+  onOpenBotanist,
+}: PlantDatabaseViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [activePlant, setActivePlant] = useState<DatabasePlantItem | null>(null);
   const [activeStage, setActiveStage] = useState<PlantLifeStage>('vegetative');
   const [addedPlantId, setAddedPlantId] = useState<string | null>(null);
+  const [floraResults, setFloraResults] = useState<PlantCandidateOption[]>([]);
+  const [isSearchingFlora, setIsSearchingFlora] = useState(false);
+
+  const askBotanistHandler = onAskBotanist || onOpenBotanist;
 
   const categories = ['All', 'Vegetables', 'Houseplants', 'Grains & Roots'];
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 3) {
+      setFloraResults([]);
+      setIsSearchingFlora(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsSearchingFlora(true);
+      try {
+        const res = await fetch(`/api/plant/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { results?: PlantCandidateOption[] };
+          setFloraResults(Array.isArray(data.results) ? data.results : []);
+        }
+      } catch {
+        // Offline or aborted
+      } finally {
+        setIsSearchingFlora(false);
+      }
+    }, 350);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
+  const handleSelectFloraCandidate = (item: PlantCandidateOption) => {
+    triggerHaptic();
+    const fallbackStageCare = {
+      sunlight: 'Provide 6–8 hours of bright daylight matching species origin.',
+      watering: 'Water deeply when top 2–3cm of soil feels dry to the touch.',
+      soilAndNutrition: 'Use well-draining, compost-amended organic loam.',
+      stageWatchouts: 'Inspect foliage undersides weekly for pests or foliar moisture spots.',
+    };
+    const dynamicItem: DatabasePlantItem = {
+      id: item.suggestedCropId || item.scientificName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      commonName: item.commonName,
+      scientificName: item.scientificName,
+      family: item.family || 'Plantae',
+      genus: item.genus || item.scientificName.split(' ')[0] || 'Genus',
+      category: 'Vegetables',
+      imageUrl:
+        item.referenceImageUrl ||
+        'https://images.unsplash.com/photo-1592841200221-a6898f307baa?auto=format&fit=crop&w=600&q=80',
+      stages: {
+        seedling: {
+          stageDescription: `Emergent ${item.commonName} (${item.scientificName}) seedling developing cotyledons and primary true leaves.`,
+          botanicalFeatures: [`Taxonomic Family: ${item.family || 'Plantae'}`, `Genus: ${item.genus || 'Botanical'}`, 'Early tender root system'],
+          careRecommendations: fallbackStageCare,
+          healthNotes: 'Protect young shoots from damping-off moisture.',
+        },
+        vegetative: {
+          stageDescription: `Active leafy growth of ${item.commonName} (${item.scientificName}) expanding photosynthetic canopy.`,
+          botanicalFeatures: [`Binomial: ${item.scientificName}`, `Family: ${item.family || 'Plantae'}`, 'Expanding petiole & leaf blades'],
+          careRecommendations: fallbackStageCare,
+          healthNotes: 'Balanced structural stems and foliage vigor.',
+        },
+        flowering: {
+          stageDescription: `Floral anthesis in ${item.commonName} preparing pollination structures.`,
+          botanicalFeatures: ['Emergent floral buds', `Taxonomic family ${item.family || 'Plantae'}`, 'Pollinator attraction phase'],
+          careRecommendations: fallbackStageCare,
+          healthNotes: 'Avoid overhead foliar watering during bloom.',
+        },
+        fruiting: {
+          stageDescription: `Post-pollination pod, capsule, or fruit maturation for ${item.commonName}.`,
+          botanicalFeatures: ['Swelling ovary / seed structure', 'Peak nutrient translocation', 'Steady root moisture demand'],
+          careRecommendations: fallbackStageCare,
+          healthNotes: 'Maintain even hydration without dry-wet spikes.',
+        },
+        mature: {
+          stageDescription: `Fully established mature ${item.commonName} (${item.scientificName}) specimen.`,
+          botanicalFeatures: ['Lignified root crown', `Family: ${item.family || 'Plantae'}`, 'Full seasonal frame'],
+          careRecommendations: fallbackStageCare,
+          healthNotes: 'Healthy mature architecture ready for seasonal upkeep.',
+        },
+      },
+      alternativeMatches: [],
+    };
+    setActivePlant(dynamicItem);
+    setActiveStage('vegetative');
+  };
 
   const filteredPlants = useMemo(() => {
     return DATABASE_PLANTS.filter((plant) => {
@@ -405,12 +508,61 @@ export function PlantDatabaseView({ onClose, onOpenScan, onAskBotanist }: PlantD
           ))}
         </div>
 
-        {filteredPlants.length === 0 && (
+        {filteredPlants.length === 0 && floraResults.length === 0 && !isSearchingFlora && (
           <div className="bg-white rounded-3xl border border-[#E6EBE4] p-12 text-center space-y-3 shadow-2xs">
             <BookOpen className="w-10 h-10 text-stone-300 mx-auto" />
             <h3 className="font-extrabold text-sm text-[#19201D]">No matching plant species found</h3>
             <p className="text-xs text-[#5E6D65]">Try searching for another common name, family, or taxon.</p>
           </div>
+        )}
+
+        {/* Live FloraAPI Global Species Results */}
+        {searchQuery.trim().length >= 3 && (isSearchingFlora || floraResults.length > 0) && (
+          <section className="space-y-2.5 pt-2">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-black tracking-wider uppercase text-[#19201D] flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-[#2D6A4F]" />
+                <span>FloraAPI Global Botanical Index</span>
+              </h3>
+              {isSearchingFlora && (
+                <span className="text-[11px] font-bold text-[#2D6A4F] flex items-center gap-1">
+                  <Loader2 className="w-3 h-3 animate-spin" /> Searching...
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {floraResults.map((item, idx) => (
+                <button
+                  key={`${item.scientificName}-${idx}`}
+                  type="button"
+                  onClick={() => handleSelectFloraCandidate(item)}
+                  className="bg-white hover:bg-[#F6F8F5] rounded-2xl border border-[#E6EBE4] hover:border-[#78C441] p-3 flex items-center gap-3 text-left transition-all shadow-2xs"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-[#D8F3DC] overflow-hidden flex items-center justify-center shrink-0">
+                    {item.referenceImageUrl ? (
+                      <img
+                        src={item.referenceImageUrl}
+                        alt={item.commonName}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Sprout className="w-5 h-5 text-[#2D6A4F]" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-[#19201D] truncate">{item.commonName}</p>
+                    <p className="text-[11px] italic text-[#5E6D65] truncate">{item.scientificName}</p>
+                    <p className="text-[10px] text-[#2D6A4F] font-semibold truncate">
+                      {item.family || 'Plantae'} &middot; FloraAPI
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                </button>
+              ))}
+            </div>
+          </section>
         )}
       </div>
 
@@ -571,14 +723,14 @@ export function PlantDatabaseView({ onClose, onOpenScan, onAskBotanist }: PlantD
                   <span>Add {activePlant.commonName} to My Garden</span>
                 </button>
 
-                {onAskBotanist && (
+                {askBotanistHandler && (
                   <button
                     type="button"
                     onClick={() => {
                       const query = `Tell me more about growing ${activePlant.commonName} (${activePlant.scientificName}) during the ${activeStage} stage. What are the best organic care practices?`;
                       setActivePlant(null);
                       onClose();
-                      onAskBotanist(query);
+                      askBotanistHandler(query);
                     }}
                     className="touch-target px-5 bg-[#E8F5E9] hover:bg-[#D8F3DC] text-[#2D6A4F] font-bold text-xs py-3.5 rounded-2xl flex items-center justify-center gap-1.5 transition-all min-h-[44px]"
                   >

@@ -7,12 +7,24 @@ import {
 
 export interface PlantIdentifyRequest {
   base64?: string;
+  images?: Array<{ base64: string; mimeType?: string; part?: string }>;
   mimeType?: string;
   plantPart?: string;
   notes?: string;
   stageHint?: PlantLifeStage | 'auto';
   location?: string;
   forceMock?: boolean;
+}
+
+export interface PlantCandidateOption {
+  commonName: string;
+  scientificName: string;
+  family?: string;
+  genus?: string;
+  confidence: number;
+  referenceImageUrl?: string;
+  source?: string;
+  suggestedCropId?: string;
 }
 
 /**
@@ -775,6 +787,29 @@ export function getOfflinePlantIdentification(req: PlantIdentifyRequest): PlantI
 
   const stageData = profile.stages[stage];
 
+  const closeMatches = getCloseMatchCandidates(
+    {
+      id: `pid-offline-${Date.now()}`,
+      commonName: profile.commonName,
+      scientificName: profile.scientificName,
+      family: profile.family,
+      genus: profile.genus,
+      growthStage: stage,
+      stageConfidence: 0.94,
+      confidence: 0.96,
+      stageDescription: stageData.stageDescription,
+      botanicalFeatures: stageData.botanicalFeatures,
+      careRecommendations: stageData.careRecommendations,
+      healthAssessment: 'healthy',
+      healthNotes: stageData.healthNotes,
+      suggestedCropId: profile.cropId,
+      alternativeMatches: profile.alternativeMatches,
+      isSeedling: stage === 'seedling',
+      timestamp: Date.now(),
+    },
+    0.6
+  );
+
   return {
     id: `pid-offline-${Date.now()}`,
     commonName: profile.commonName,
@@ -791,13 +826,87 @@ export function getOfflinePlantIdentification(req: PlantIdentifyRequest): PlantI
     healthNotes: stageData.healthNotes,
     suggestedCropId: profile.cropId,
     alternativeMatches: profile.alternativeMatches,
+    closeMatches,
+    source: 'in-app-db',
     isSeedling: stage === 'seedling',
     timestamp: Date.now(),
   };
 }
 
 /**
- * Primary plant identification dispatcher: queries server-side Gemini 3.8 Flash endpoint,
+ * Extracts all close-in plant candidates from >= 60% confidence upwards (plus the top candidate if none reach 60%).
+ */
+export function getCloseMatchCandidates(
+  result: PlantIdentificationResult,
+  minThreshold = 0.6
+): PlantCandidateOption[] {
+  const pool: PlantCandidateOption[] = [
+    {
+      commonName: result.commonName,
+      scientificName: result.scientificName,
+      family: result.family,
+      genus: result.genus,
+      confidence: result.confidence,
+      referenceImageUrl: result.referenceImageUrl,
+      source: result.source,
+      suggestedCropId: result.suggestedCropId,
+    },
+    ...(result.closeMatches || []),
+    ...(result.alternativeMatches || []),
+  ];
+
+  const deduped: PlantCandidateOption[] = [];
+  const seen = new Set<string>();
+
+  for (const item of [...pool].sort((a, b) => b.confidence - a.confidence)) {
+    const key = item.scientificName.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+  }
+
+  const qualifying = deduped.filter((c) => c.confidence >= minThreshold);
+  return qualifying.length > 0 ? qualifying : deduped.slice(0, 3);
+}
+
+/**
+ * Enriches a user-selected candidate from the camera floating card with curated care & stage knowledge.
+ */
+export function applySelectedCandidate(
+  baseResult: PlantIdentificationResult,
+  candidate: PlantCandidateOption
+): PlantIdentificationResult {
+  const curated = CURATED_PLANT_IDENTIFICATIONS.find(
+    (item) =>
+      item.scientificName.toLowerCase() === candidate.scientificName.toLowerCase() ||
+      item.commonName.toLowerCase() === candidate.commonName.toLowerCase() ||
+      item.cropId === candidate.suggestedCropId
+  );
+
+  const stageProfile = curated?.stages[baseResult.growthStage];
+
+  return {
+    ...baseResult,
+    commonName: candidate.commonName,
+    scientificName: candidate.scientificName,
+    family: candidate.family || curated?.family || baseResult.family,
+    genus: candidate.genus || curated?.genus || baseResult.genus,
+    confidence: candidate.confidence,
+    referenceImageUrl: candidate.referenceImageUrl || baseResult.referenceImageUrl,
+    source: candidate.source || baseResult.source,
+    suggestedCropId:
+      candidate.suggestedCropId ||
+      curated?.cropId ||
+      candidate.commonName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    stageDescription: stageProfile?.stageDescription || baseResult.stageDescription,
+    botanicalFeatures: stageProfile?.botanicalFeatures || baseResult.botanicalFeatures,
+    careRecommendations: stageProfile?.careRecommendations || baseResult.careRecommendations,
+    healthNotes: stageProfile?.healthNotes || baseResult.healthNotes,
+  };
+}
+
+/**
+ * Primary plant identification dispatcher: queries server-side Pl@ntNet -> Gemini -> FloraAPI -> In-App DB endpoint,
  * with seamless offline-first fallback.
  */
 export async function identifyPlantSpecies(req: PlantIdentifyRequest): Promise<PlantIdentificationResult> {
@@ -807,7 +916,7 @@ export async function identifyPlantSpecies(req: PlantIdentifyRequest): Promise<P
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), 14000);
 
     const response = await fetch('/api/plant/identify', {
       method: 'POST',
@@ -816,6 +925,7 @@ export async function identifyPlantSpecies(req: PlantIdentifyRequest): Promise<P
       },
       body: JSON.stringify({
         base64: req.base64,
+        images: req.images,
         mimeType: req.mimeType || 'image/jpeg',
         plantPart: req.plantPart || 'whole',
         notes: req.notes || '',
@@ -829,10 +939,13 @@ export async function identifyPlantSpecies(req: PlantIdentifyRequest): Promise<P
 
     if (response.ok) {
       const data = await response.json();
-      if (data && data.status === 'success' && data.result) {
+      if (data && (data.status === 'success' || data.status === 'fallback') && data.result) {
         const validated = PlantIdentificationResultSchema.safeParse(data.result);
         if (validated.success) {
-          return validated.data;
+          return {
+            ...validated.data,
+            closeMatches: getCloseMatchCandidates(validated.data, 0.6),
+          };
         }
       }
     }

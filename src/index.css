@@ -108,4 +108,34 @@ input[type="submit"] {
     animation: none;
     opacity: 0.35;
   }
+
+  .verdescan-scan-beam {
+    animation: none;
+    top: 48%;
+  }
+}
+
+@keyframes verdescanScanSweep {
+  0% {
+    top: 6%;
+    opacity: 0.35;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    top: 88%;
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    top: 6%;
+    opacity: 0.35;
+  }
+}
+
+.verdescan-scan-beam {
+  animation: verdescanScanSweep 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }

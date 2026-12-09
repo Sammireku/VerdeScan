@@ -36,7 +36,7 @@ export function PhoneFrame({
   return (
     <div
       className={`min-h-screen text-[#19201D] flex flex-col antialiased selection:bg-[#D8F3DC] selection:text-[#1A3B29] transition-colors ${
-        isSunlightMode ? 'bg-[#FFFFFF] font-medium' : 'bg-[#F6F8F5]'
+        isSunlightMode ? 'bg-[#FFFFFF] font-medium' : 'bg-[#F7F4EC]'
       }`}
     >
       {/* Offline Notification & Interactive Sync Drawer */}
@@ -51,7 +51,7 @@ export function PhoneFrame({
           <div className="flex items-center gap-2">
             {!isOnline ? (
               <>
-                <WifiOff className="w-4 h-4 text-white shrink-0 animate-pulse" />
+                <WifiOff className="w-4 h-4 text-white shrink-0" />
                 <span>Working Offline (Local IndexedDB Active)</span>
               </>
             ) : (
@@ -88,7 +88,7 @@ export function PhoneFrame({
       )}
 
       {/* Main Content Area centered with clean max-width */}
-      <div className="flex-1 w-full max-w-xl mx-auto flex flex-col">
+      <div className="flex-1 w-full max-w-2xl mx-auto flex flex-col">
         {children}
       </div>
     </div>

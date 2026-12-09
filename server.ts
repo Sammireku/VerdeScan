@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
+import { handlePlantIdentifyRequest, handlePlantSearchRequest } from './src/server/plant-identify-handler';
 
 dotenv.config();
 
@@ -63,7 +64,7 @@ Format your output strictly as valid JSON with two fields:
 }`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       contents: userPrompt,
       config: {
         systemInstruction: systemPrompt,
@@ -156,7 +157,7 @@ Output strictly valid JSON with this exact schema:
 }`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       contents: 'Generate today\'s agronomy tip for the farmer.',
       config: {
         systemInstruction: systemPrompt,
@@ -179,313 +180,32 @@ Output strictly valid JSON with this exact schema:
   }
 });
 
-// Server-Side Plant Identification Endpoint using Pl@ntNet API (Key: 2b10rkbhsZrrKs1fKiMdUgZ0e) with In-App DB & Gemini Fallback
+// Server-Side Plant Identification Endpoint (Pl@ntNet -> Gemini -> FloraAPI -> In-App DB)
 app.post('/api/plant/identify', async (req: Request, res: Response) => {
-  const PLANTNET_API_KEY = '2b10rkbhsZrrKs1fKiMdUgZ0e';
-
   try {
-    const { base64, mimeType = 'image/jpeg', notes = '', stageHint = 'auto', location = 'Garden & Agricultural Plot' } = req.body || {};
-
-    let plantNetSuccess = false;
-    let plantNetData: any = null;
-
-    if (base64) {
-      try {
-        const cleanBase64 = base64.replace(/^data:image\/[a-z]+;base64,/, '');
-        const imageBuffer = Buffer.from(cleanBase64, 'base64');
-
-        const formData = new FormData();
-        const blob = new Blob([imageBuffer], { type: mimeType || 'image/jpeg' });
-        formData.append('images', blob, 'plant.jpg');
-        formData.append('organs', 'auto');
-
-        const plantNetResponse = await fetch(
-          `https://my-api.plantnet.org/v2/identify/all?api-key=${PLANTNET_API_KEY}`,
-          {
-            method: 'POST',
-            body: formData,
-            headers: {
-              'User-Agent': 'VerdeScan-Agronomy-App/1.0',
-            },
-          }
-        );
-
-        if (plantNetResponse.ok) {
-          plantNetData = await plantNetResponse.json();
-          if (plantNetData && plantNetData.results && plantNetData.results.length > 0) {
-            plantNetSuccess = true;
-          }
-        }
-      } catch (pnErr) {
-        console.warn('Pl@ntNet API call error, falling back to in-app DB/AI:', pnErr);
-      }
-    }
-
-    if (plantNetSuccess && plantNetData && plantNetData.results) {
-      const topResult = plantNetData.results[0];
-      const species = topResult.species || {};
-      const scientificName = species.scientificNameWithoutAuthor || species.scientificName || 'Unknown plant';
-      const commonNames = species.commonNames || [];
-      const commonName = commonNames.length > 0 ? commonNames[0] : scientificName;
-      const familyObj = species.family || {};
-      const family = familyObj.scientificName || 'Botanical Family';
-      const genusObj = species.genus || {};
-      const genus = genusObj.scientificName || scientificName.split(' ')[0] || 'Genus';
-      const score = topResult.score || 0.85;
-
-      res.status(200).json({
-        status: 'success',
-        source: 'plantnet',
-        result: {
-          id: `pid-${Date.now()}`,
-          commonName,
-          scientificName,
-          family,
-          genus,
-          growthStage: stageHint !== 'auto' ? stageHint : 'vegetative',
-          stageConfidence: 0.92,
-          confidence: score,
-          stageDescription: `Identified via Pl@ntNet taxonomic recognition as ${commonName} (${scientificName}).`,
-          botanicalFeatures: [
-            `Scientific binomial match: ${scientificName}`,
-            `Taxonomic family: ${family}`,
-            `Pl@ntNet taxonomic match confidence: ${(score * 100).toFixed(1)}%`,
-            `Observed organ classification: auto`,
-          ],
-          careRecommendations: {
-            sunlight: 'Provide 6–8+ hours of direct sunlight daily tailored to crop stage.',
-            watering: 'Deep root zone irrigation when soil moisture drops below 40%.',
-            soilAndNutrition: 'Rich organic loam amended with compost and balanced nutrients.',
-            stageWatchouts: 'Monitor foliar turgor and inspect underside of leaves regularly.',
-          },
-          healthAssessment: 'healthy',
-          healthNotes: 'Foliar canopy shows robust vitality and normal turgor pressure.',
-          suggestedCropId: commonName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-          alternativeMatches: (plantNetData.results.slice(1, 4) || []).map((alt: any) => ({
-            commonName: alt.species?.commonNames?.[0] || alt.species?.scientificNameWithoutAuthor || 'Unknown',
-            scientificName: alt.species?.scientificNameWithoutAuthor || 'Taxon',
-            confidence: alt.score || 0.1,
-          })),
-          isSeedling: false,
-          timestamp: Date.now(),
-        },
-      });
-      return;
-    }
-
-    // FALLBACK 1: Flora API (Key: pk_ocWD3lUDTDVsLddb7b0Ge0aYbMlWVaLF)
-    let floraSuccess = false;
-    let floraData: any = null;
-
-    if (!plantNetSuccess && base64) {
-      try {
-        const floraResponse = await fetch(
-          'https://api.plant.id/v2/identify',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Api-Key': 'pk_ocWD3lUDTDVsLddb7b0Ge0aYbMlWVaLF',
-            },
-            body: JSON.stringify({
-              images: [base64.startsWith('data:') ? base64 : `data:${mimeType};base64,${base64}`],
-              modifiers: ['similar_images'],
-            }),
-          }
-        );
-
-        if (floraResponse.ok) {
-          floraData = await floraResponse.json();
-          if (floraData && floraData.suggestions && floraData.suggestions.length > 0) {
-            floraSuccess = true;
-          }
-        }
-      } catch (floraErr) {
-        console.warn('Flora API fallback call error:', floraErr);
-      }
-    }
-
-    if (floraSuccess && floraData && floraData.suggestions) {
-      const topSugg = floraData.suggestions[0];
-      const plantDetails = topSugg.plant_details || {};
-      const commonNames = plantDetails.common_names || [];
-      const scientificName = plantDetails.scientific_name || topSugg.plant_name || 'Unknown plant';
-      const commonName = commonNames.length > 0 ? commonNames[0] : scientificName;
-      const family = plantDetails.taxonomy?.family || 'Botanical Family';
-      const genus = plantDetails.taxonomy?.genus || scientificName.split(' ')[0] || 'Genus';
-      const score = topSugg.probability || 0.88;
-
-      res.status(200).json({
-        status: 'success',
-        source: 'floraapi',
-        result: {
-          id: `pid-${Date.now()}`,
-          commonName,
-          scientificName,
-          family,
-          genus,
-          growthStage: stageHint !== 'auto' ? stageHint : 'vegetative',
-          stageConfidence: 0.91,
-          confidence: score,
-          stageDescription: `Identified via Flora API taxonomy as ${commonName} (${scientificName}).`,
-          botanicalFeatures: [
-            `Scientific binomial: ${scientificName}`,
-            `Taxonomic family: ${family}`,
-            `Flora API confidence: ${(score * 100).toFixed(1)}%`,
-          ],
-          careRecommendations: {
-            sunlight: 'Provide 6–8+ hours of direct sunlight daily.',
-            watering: 'Water when topsoil feels dry to the touch.',
-            soilAndNutrition: 'Well-draining rich organic loam.',
-            stageWatchouts: 'Monitor for pests and maintain steady watering.',
-          },
-          healthAssessment: 'healthy',
-          healthNotes: 'Healthy foliar vitality observed.',
-          suggestedCropId: commonName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-          alternativeMatches: (floraData.suggestions.slice(1, 4) || []).map((alt: any) => ({
-            commonName: alt.plant_details?.common_names?.[0] || alt.plant_name || 'Unknown',
-            scientificName: alt.plant_details?.scientific_name || 'Taxon',
-            confidence: alt.probability || 0.1,
-          })),
-          isSeedling: false,
-          timestamp: Date.now(),
-        },
-      });
-      return;
-    }
-
-    // FALLBACK 2: In-App Database / Gemini AI Fallback
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      res.status(200).json({
-        status: 'fallback',
-        source: 'in-app-db',
-        message: 'Pl@ntNet returned no results; utilized in-app plant identification database fallback',
-        result: {
-          id: `pid-${Date.now()}`,
-          commonName: 'Tomato (In-App DB Fallback)',
-          scientificName: 'Solanum lycopersicum',
-          family: 'Solanaceae (Nightshade Family)',
-          genus: 'Solanum',
-          growthStage: 'vegetative',
-          stageConfidence: 0.92,
-          confidence: 0.88,
-          stageDescription: 'Active vegetative expansion with alternating pinnate foliage and robust central leader.',
-          botanicalFeatures: [
-            'Compound pinnate leaves with toothed leaflets',
-            'Stout pubescent stem with micro-trichomes',
-            'Vibrant emerald green coloration',
-          ],
-          careRecommendations: {
-            sunlight: '6-8 hours full sunlight daily.',
-            watering: 'Deep root irrigation twice weekly.',
-            soilAndNutrition: 'Side-dress with well-rotted organic compost.',
-            stageWatchouts: 'Prune lowest leaves to prevent splash-borne fungal spores.',
-          },
-          healthAssessment: 'healthy',
-          healthNotes: 'Vigorous leaf turgor indicating optimal cultivation.',
-          suggestedCropId: 'tomato',
-          alternativeMatches: [
-            { commonName: 'Pepper / Chili', scientificName: 'Capsicum annuum', confidence: 0.15 },
-          ],
-          isSeedling: false,
-          timestamp: Date.now(),
-        },
-      });
-      return;
-    }
-
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'verdescan-production',
-        },
-      },
-    });
-
-    const systemPrompt = `You are a World-Class Taxonomist, Extension Botanist, and Agronomist for VerdeScan.
-Analyze the provided botanical image and notes to identify the plant species and classify its exact developmental life stage with high botanical rigor.
-
-DEVELOPMENTAL STAGES (Identify exactly one):
-1. "seedling" - Sprout, cotyledons / seed leaves visible, 1st to 2nd tier of juvenile true leaves, hypocotyl expansion.
-2. "vegetative" - Rapid foliar canopy expansion, branching, tillering, vine elongation, no open flowers yet.
-3. "flowering" - Flower buds swelling, floral anthesis, petals/sepals open, active anther and pistil exposure.
-4. "fruiting" - Immature or sizing fruit pods, berries, ears, capsules, or siliques actively developing post-anthesis.
-5. "mature" - Full-blown adult plant, harvest-ready fruit/vegetable, lignified woody stems, seed-ready or full architectural size.
-
-NON-NEGOTIABLE BOTANICAL RULES:
-- Identify common name, botanical scientific name (binomial nomenclature, e.g. "Solanum lycopersicum"), botanical family (e.g. "Solanaceae"), and genus.
-- Explicitly detail 3-5 observable botanical features distinguishing this species and developmental stage (e.g. leaf venation, trichomes, margin serration, cotyledon shape, stem caliber).
-- Provide stage-specific agronomic care: sunlight requirement, watering frequency & moisture target, soil/nutrition advice, and stage-specific watchouts (e.g., damping-off fungus for seedlings, blossom-end rot for fruiting).
-- Assess observable plant health: "healthy", "attention_needed", or "stressed".
-- Flag isSeedling: true if growthStage is "seedling".
-- Location context: ${location}
-- User field notes/observations: ${notes}
-- Stage hint if provided: ${stageHint}
-
-Output strictly valid JSON matching this schema:
-{
-  "id": "pid-${Date.now()}",
-  "commonName": "string",
-  "scientificName": "string",
-  "family": "string",
-  "genus": "string",
-  "growthStage": "seedling" | "vegetative" | "flowering" | "fruiting" | "mature",
-  "stageConfidence": number (0.0 to 1.0),
-  "confidence": number (0.0 to 1.0),
-  "stageDescription": "1-2 sentences describing the current developmental phase and observable canopy structure",
-  "botanicalFeatures": ["feature 1", "feature 2", "feature 3", "feature 4"],
-  "careRecommendations": {
-    "sunlight": "Actionable lighting guidance for this stage",
-    "watering": "Actionable watering volume and frequency for this stage",
-    "soilAndNutrition": "Soil moisture, pH, and organic nutrient focus",
-    "stageWatchouts": "Specific vulnerability or pest/disease to scout at this stage"
-  },
-  "healthAssessment": "healthy" | "attention_needed" | "stressed",
-  "healthNotes": "Brief 1-sentence note on foliar turgor and vitality",
-  "suggestedCropId": "e.g. tomato, pepper, maize, okra, cabbage, cassava, or monstera",
-  "alternativeMatches": [
-    { "commonName": "Alternative 1", "scientificName": "Taxon 1", "confidence": 0.15 },
-    { "commonName": "Alternative 2", "scientificName": "Taxon 2", "confidence": 0.08 }
-  ],
-  "isSeedling": boolean,
-  "timestamp": ${Date.now()}
-}`;
-
-    const contents: any[] = [];
-    if (base64) {
-      contents.push({
-        inlineData: {
-          data: base64.replace(/^data:image\/[a-z]+;base64,/, ''),
-          mimeType: mimeType || 'image/jpeg',
-        },
-      });
-    }
-    contents.push('Classify this plant specimen: determine exact species, growth stage (seedling to mature), botanical morphology, and stage-tailored agronomic care.');
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents,
-      config: {
-        systemInstruction: systemPrompt,
-        responseMimeType: 'application/json',
-      },
-    });
-
-    const text = response.text || '';
-    const parsedResult = JSON.parse(text);
-
-    res.status(200).json({
-      status: 'success',
-      source: 'gemini-ai',
-      result: parsedResult,
-    });
+    const payload = await handlePlantIdentifyRequest(req.body || {});
+    res.status(200).json(payload);
   } catch (err: unknown) {
     res.status(500).json({
       status: 'fallback',
       source: 'in-app-db',
       error: err instanceof Error ? err.message : 'Plant identification failed',
+    });
+  }
+});
+
+// Server-Side FloraAPI Global Species Lookup
+app.get('/api/plant/search', async (req: Request, res: Response) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const payload = await handlePlantSearchRequest(q);
+    res.status(200).json(payload);
+  } catch (err: unknown) {
+    res.status(500).json({
+      status: 'fallback',
+      source: 'in-app-db',
+      results: [],
+      error: err instanceof Error ? err.message : 'Plant search failed',
     });
   }
 });

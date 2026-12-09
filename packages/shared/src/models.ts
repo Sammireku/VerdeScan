@@ -497,10 +497,31 @@ export const PlantIdentificationResultSchema = z.object({
       z.object({
         commonName: z.string(),
         scientificName: z.string(),
+        family: z.string().optional(),
+        genus: z.string().optional(),
         confidence: z.number().min(0).max(1),
+        referenceImageUrl: z.string().optional(),
+        source: z.string().optional(),
+        suggestedCropId: z.string().optional(),
       })
     )
     .optional(),
+  closeMatches: z
+    .array(
+      z.object({
+        commonName: z.string(),
+        scientificName: z.string(),
+        family: z.string().optional(),
+        genus: z.string().optional(),
+        confidence: z.number().min(0).max(1),
+        referenceImageUrl: z.string().optional(),
+        source: z.string().optional(),
+        suggestedCropId: z.string().optional(),
+      })
+    )
+    .optional(),
+  source: z.string().optional(),
+  referenceImageUrl: z.string().optional(),
   isSeedling: z.boolean(),
   timestamp: z.number().optional(),
 });

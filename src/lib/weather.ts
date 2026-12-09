@@ -1,0 +1,508 @@
+// Real-Time Location Weather, Multi-Day Forecast, Geocoding & Agronomic Recommendations
+import type { SoilSensorReading } from '@verdescan/shared';
+
+export type WeatherSceneMode = 'sunny' | 'cloudy' | 'windy' | 'rain' | 'rainbow';
+
+export interface SavedFarmLocation {
+  name: string;
+  lat: number;
+  lon: number;
+  isCustom?: boolean;
+}
+
+export interface DailyForecastDay {
+  date: string;
+  dayLabel: string;
+  weatherCode: number;
+  rainProbability: number;
+  rainMm: number;
+  tempMin: number;
+  tempMax: number;
+  uvIndexMax: number;
+  condition: string;
+  sceneMode: WeatherSceneMode;
+}
+
+export interface FullWeatherReport {
+  locationName: string;
+  lat: number;
+  lon: number;
+  source: 'gps' | 'manual' | 'preset';
+  fetchedAt: string;
+  condition: string;
+  sceneMode: WeatherSceneMode;
+  summaryLine: string;
+  temperature: number;
+  feelsLike: number;
+  humidity: number;
+  dewPoint: number;
+  windSpeed: number;
+  windGusts: number;
+  windDirectionDeg: number;
+  windDirectionCompass: string;
+  rainChance: number;
+  rainExpectedMm: number;
+  uvIndex: number;
+  uvLabel: 'Low' | 'Moderate' | 'High' | 'Very High' | 'Extreme';
+  hourlyTemps: number[];
+  daily: DailyForecastDay[];
+}
+
+export interface FarmRecommendation {
+  id: string;
+  badgeText: string;
+  badgeTone: 'blue' | 'green' | 'amber';
+  iconType: 'water' | 'rain' | 'leaf';
+  title: string;
+  description: string;
+  actionType: 'schedule_irrigation' | 'skip_irrigation' | 'ask_botanist';
+  actionLabel: string;
+  targetDay?: string;
+}
+
+export interface GeocodedLocationOption {
+  name: string;
+  country?: string;
+  admin1?: string;
+  lat: number;
+  lon: number;
+}
+
+export const PRESET_FARM_ZONES: Record<string, { lat: number; lon: number; name: string }> = {
+  green_valley: { lat: 6.6885, lon: -1.6244, name: 'Green Valley Farm' },
+  accra: { lat: 5.6037, lon: -0.187, name: 'Accra Coastal Plot, Ghana' },
+  kumasi: { lat: 6.6885, lon: -1.6244, name: 'Kumasi Forest Belt, Ghana' },
+  tamale: { lat: 9.4008, lon: -0.8393, name: 'Tamale Guinea Savanna, Ghana' },
+  sunyani: { lat: 7.3399, lon: -2.3268, name: 'Sunyani Transitional Zone, Ghana' },
+  lagos: { lat: 6.5244, lon: 3.3792, name: 'Lagos Rain Forest Belt, Nigeria' },
+  nairobi: { lat: -1.2921, lon: 36.8219, name: 'Nairobi Highlands, Kenya' },
+  davis: { lat: 38.5449, lon: -121.7405, name: 'Sacramento Valley Plot, US' },
+};
+
+export const STORAGE_FARM_LOC_KEY = 'verdescan_farm_location';
+const STORAGE_FULL_WEATHER_KEY = 'verdescan_full_weather';
+const STORAGE_LEGACY_WEATHER_KEY = 'verdescan_cached_weather';
+const STORAGE_WATER_TANK_KEY = 'verdescan_water_tank_pct';
+
+export function degreesToCompass(deg: number): string {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const normalized = ((deg % 360) + 360) % 360;
+  return dirs[Math.round(normalized / 45) % 8];
+}
+
+export function classifyUvIndex(uv: number): 'Low' | 'Moderate' | 'High' | 'Very High' | 'Extreme' {
+  if (uv < 3) return 'Low';
+  if (uv < 6) return 'Moderate';
+  if (uv < 8) return 'High';
+  if (uv < 11) return 'Very High';
+  return 'Extreme';
+}
+
+export function computeDewPoint(tempC: number, humidityPct: number): number {
+  const rh = Math.max(5, Math.min(100, humidityPct));
+  return Math.round(tempC - (100 - rh) / 5);
+}
+
+export function classifyWeatherCode(
+  code: number,
+  windSpeed = 10
+): { condition: string; sceneMode: WeatherSceneMode } {
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) {
+    return {
+      condition: code >= 80 ? 'Rain Showers' : 'Light Rain',
+      sceneMode: 'rain',
+    };
+  }
+  if (windSpeed >= 24) {
+    return { condition: 'Breezy', sceneMode: 'windy' };
+  }
+  if (code === 1 || code === 2) {
+    return { condition: 'Partly Cloudy', sceneMode: 'cloudy' };
+  }
+  if (code >= 3 && code <= 48) {
+    return { condition: 'Overcast', sceneMode: 'cloudy' };
+  }
+  return { condition: 'Sunny', sceneMode: 'sunny' };
+}
+
+function formatDateSummary(condition: string, windSpeed: number, now = new Date()): string {
+  const formatted = now.toLocaleDateString('en-US', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  if (condition.toLowerCase().includes('rain')) {
+    return `${formatted} · Active rainfall keeping field beds naturally hydrated.`;
+  }
+  if (windSpeed >= 20) {
+    return `${formatted} · Brisk crosswinds — avoid foliar spraying until calm.`;
+  }
+  if (condition === 'Partly Cloudy' || condition === 'Overcast') {
+    return `${formatted} · Soft filtered daylight and mild humidity across plots.`;
+  }
+  return `${formatted} · Clear skies and a light breeze over the fields.`;
+}
+
+function getDayLabel(isoDate: string, idx: number): string {
+  if (idx === 0) return 'Today';
+  const parsed = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString('en-US', { weekday: 'long' });
+}
+
+export function computeAverageSoilMoisture(readings: SoilSensorReading[]): {
+  avgPct: number;
+  label: string;
+  needsWater: boolean;
+} {
+  if (!readings || readings.length === 0) {
+    return { avgPct: 68, label: 'Balanced moisture', needsWater: false };
+  }
+  // Convert volumetric water content (VWC 10..48%) into field capacity saturation %
+  const satValues = readings.map((r) => {
+    const capacity = Math.max(r.minOptimalThreshold * 1.15, 38);
+    return Math.min(100, Math.max(8, Math.round((r.vwcPercentage / capacity) * 100)));
+  });
+  const avgPct = Math.round(satValues.reduce((sum, v) => sum + v, 0) / satValues.length);
+  if (avgPct >= 75) return { avgPct, label: 'Well watered', needsWater: false };
+  if (avgPct >= 50) return { avgPct, label: 'Adequate moisture', needsWater: false };
+  return { avgPct, label: 'Dry — irrigate', needsWater: true };
+}
+
+export function loadWaterTankLevel(): { percent: number; liters: number } {
+  let percent = 92;
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem(STORAGE_WATER_TANK_KEY);
+      if (saved) {
+        const num = Number(saved);
+        if (Number.isFinite(num)) percent = Math.max(5, Math.min(100, num));
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    percent,
+    liters: Math.round((percent / 100) * 10000),
+  };
+}
+
+export function saveWaterTankLevel(percent: number): { percent: number; liters: number } {
+  const clamped = Math.max(5, Math.min(100, Math.round(percent)));
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_WATER_TANK_KEY, String(clamped));
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    percent: clamped,
+    liters: Math.round((clamped / 100) * 10000),
+  };
+}
+
+export function getDefaultWeatherReport(): FullWeatherReport {
+  const today = new Date();
+  const daily: DailyForecastDay[] = Array.from({ length: 5 }, (_, idx) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() + idx);
+    const iso = d.toISOString().slice(0, 10);
+    const isRainDay = idx === 2 || idx === 3;
+    return {
+      date: iso,
+      dayLabel: idx === 0 ? 'Today' : idx === 1 ? 'Tomorrow' : getDayLabel(iso, idx),
+      weatherCode: isRainDay ? 61 : idx === 1 ? 2 : 0,
+      rainProbability: isRainDay ? 75 : idx === 1 ? 15 : 10,
+      rainMm: isRainDay ? 14.5 : 0.2,
+      tempMin: isRainDay ? 19 : 21,
+      tempMax: isRainDay ? 24 : 29,
+      uvIndexMax: isRainDay ? 3 : 6,
+      condition: isRainDay ? 'Rain Showers' : idx === 1 ? 'Partly Cloudy' : 'Sunny',
+      sceneMode: isRainDay ? 'rain' : idx === 1 ? 'cloudy' : 'sunny',
+    };
+  });
+
+  return {
+    locationName: PRESET_FARM_ZONES.green_valley.name,
+    lat: PRESET_FARM_ZONES.green_valley.lat,
+    lon: PRESET_FARM_ZONES.green_valley.lon,
+    source: 'preset',
+    fetchedAt: new Date().toISOString(),
+    condition: 'Sunny',
+    sceneMode: 'sunny',
+    summaryLine: formatDateSummary('Sunny', 12),
+    temperature: 28,
+    feelsLike: 30,
+    humidity: 72,
+    dewPoint: 22,
+    windSpeed: 12,
+    windGusts: 18,
+    windDirectionDeg: 45,
+    windDirectionCompass: 'NE',
+    rainChance: 10,
+    rainExpectedMm: 0.2,
+    uvIndex: 5,
+    uvLabel: 'Moderate',
+    hourlyTemps: [23, 25, 27, 28, 29, 29, 28, 26, 24, 23, 22, 21],
+    daily,
+  };
+}
+
+export function loadCachedWeatherReport(): FullWeatherReport {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem(STORAGE_FULL_WEATHER_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as FullWeatherReport;
+        if (parsed && typeof parsed.temperature === 'number' && Array.isArray(parsed.daily)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // fallback
+    }
+  }
+  return getDefaultWeatherReport();
+}
+
+function persistWeatherReport(report: FullWeatherReport) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_FULL_WEATHER_KEY, JSON.stringify(report));
+    localStorage.setItem(
+      STORAGE_LEGACY_WEATHER_KEY,
+      JSON.stringify({
+        city: report.locationName,
+        temperature: report.temperature,
+        humidity: report.humidity,
+        windSpeed: report.windSpeed,
+        condition: report.condition,
+        source: report.source,
+      })
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export async function fetchWeatherReportForCoords(
+  lat: number,
+  lon: number,
+  locationName?: string,
+  source: 'gps' | 'manual' | 'preset' = 'gps'
+): Promise<FullWeatherReport> {
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
+    `&hourly=temperature_2m,precipitation_probability,uv_index` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max` +
+    `&forecast_days=5&timezone=auto`;
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
+    const data = await res.json();
+
+    const cur = data.current || {};
+    const temp = Math.round(Number(cur.temperature_2m ?? 28));
+    const feelsLike = Math.round(Number(cur.apparent_temperature ?? temp + 1));
+    const humidity = Math.round(Number(cur.relative_humidity_2m ?? 72));
+    const windSpeed = Math.round(Number(cur.wind_speed_10m ?? 12));
+    const windGusts = Math.round(Number(cur.wind_gusts_10m ?? Math.round(windSpeed * 1.45)));
+    const windDirectionDeg = Math.round(Number(cur.wind_direction_10m ?? 45));
+    const weatherCode = Number(cur.weather_code ?? 0);
+
+    const { condition, sceneMode } = classifyWeatherCode(weatherCode, windSpeed);
+
+    const hourlyTimes: string[] = Array.isArray(data.hourly?.time) ? data.hourly.time : [];
+    const nowHourIso = new Date().toISOString().slice(0, 13);
+    const startIdx = Math.max(
+      0,
+      hourlyTimes.findIndex((t) => t.slice(0, 13) >= nowHourIso)
+    );
+
+    const rawHourlyTemps: number[] = Array.isArray(data.hourly?.temperature_2m)
+      ? data.hourly.temperature_2m.slice(startIdx, startIdx + 12).map((v: number) => Math.round(v))
+      : [temp - 2, temp - 1, temp, temp + 1, temp, temp - 1, temp - 2, temp - 3];
+
+    const hourlyPrecipProb: number[] = Array.isArray(data.hourly?.precipitation_probability)
+      ? data.hourly.precipitation_probability
+      : [];
+    const hourlyUv: number[] = Array.isArray(data.hourly?.uv_index) ? data.hourly.uv_index : [];
+
+    const dailyDates: string[] = Array.isArray(data.daily?.time) ? data.daily.time : [];
+    const daily: DailyForecastDay[] = dailyDates.slice(0, 5).map((dateStr, idx) => {
+      const dCode = Number(data.daily?.weather_code?.[idx] ?? weatherCode);
+      const classified = classifyWeatherCode(dCode, windSpeed);
+      return {
+        date: dateStr,
+        dayLabel: idx === 0 ? 'Today' : idx === 1 ? 'Tomorrow' : getDayLabel(dateStr, idx),
+        weatherCode: dCode,
+        rainProbability: Math.round(Number(data.daily?.precipitation_probability_max?.[idx] ?? 10)),
+        rainMm: Number(Number(data.daily?.precipitation_sum?.[idx] ?? 0).toFixed(1)),
+        tempMin: Math.round(Number(data.daily?.temperature_2m_min?.[idx] ?? temp - 6)),
+        tempMax: Math.round(Number(data.daily?.temperature_2m_max?.[idx] ?? temp + 1)),
+        uvIndexMax: Math.round(Number(data.daily?.uv_index_max?.[idx] ?? 5)),
+        condition: classified.condition,
+        sceneMode: classified.sceneMode,
+      };
+    });
+
+    const todayRainChance = Math.round(
+      Number(hourlyPrecipProb[startIdx] ?? daily[0]?.rainProbability ?? 10)
+    );
+    const todayRainMm = Number(
+      Math.max(Number(cur.precipitation ?? 0), Number(daily[0]?.rainMm ?? 0)).toFixed(1)
+    );
+    const uvIndex = Math.round(Number(hourlyUv[startIdx] ?? daily[0]?.uvIndexMax ?? 5));
+
+    const resolvedName =
+      locationName ||
+      `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}°${
+        lon >= 0 ? 'E' : 'W'
+      }`;
+
+    const report: FullWeatherReport = {
+      locationName: resolvedName,
+      lat,
+      lon,
+      source,
+      fetchedAt: new Date().toISOString(),
+      condition,
+      sceneMode,
+      summaryLine: formatDateSummary(condition, windSpeed),
+      temperature: temp,
+      feelsLike,
+      humidity,
+      dewPoint: computeDewPoint(temp, humidity),
+      windSpeed,
+      windGusts,
+      windDirectionDeg,
+      windDirectionCompass: degreesToCompass(windDirectionDeg),
+      rainChance: todayRainChance,
+      rainExpectedMm: todayRainMm,
+      uvIndex,
+      uvLabel: classifyUvIndex(uvIndex),
+      hourlyTemps: rawHourlyTemps.length >= 4 ? rawHourlyTemps : [temp - 1, temp, temp + 1, temp],
+      daily: daily.length > 0 ? daily : getDefaultWeatherReport().daily,
+    };
+
+    persistWeatherReport(report);
+    return report;
+  } catch {
+    const fallback = loadCachedWeatherReport();
+    const updated: FullWeatherReport = {
+      ...fallback,
+      locationName: locationName || fallback.locationName,
+      lat,
+      lon,
+      source,
+    };
+    persistWeatherReport(updated);
+    return updated;
+  }
+}
+
+export async function searchLocationsByName(query: string): Promise<GeocodedLocationOption[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+  try {
+    const res = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+        trimmed
+      )}&count=6&language=en&format=json`
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const results = Array.isArray(data.results) ? data.results : [];
+    return results.map(
+      (item: { name: string; country?: string; admin1?: string; latitude: number; longitude: number }) => ({
+        name: item.name,
+        country: item.country,
+        admin1: item.admin1,
+        lat: item.latitude,
+        lon: item.longitude,
+      })
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function generateFarmRecommendations(
+  weather: FullWeatherReport,
+  soilMoistureAvg: number
+): FarmRecommendation[] {
+  const recs: FarmRecommendation[] = [];
+
+  const rainyDay = weather.daily.slice(1).find((d) => d.rainProbability >= 55 || d.rainMm >= 4);
+  const drySunnyTomorrow =
+    weather.daily[1] &&
+    weather.daily[1].rainProbability < 30 &&
+    weather.daily[1].tempMax >= 24;
+
+  // 1. Morning Irrigation Recommendation
+  if (soilMoistureAvg < 85 || drySunnyTomorrow) {
+    recs.push({
+      id: 'rec-morning-water',
+      badgeText: drySunnyTomorrow ? 'Tomorrow · 6–8 AM' : 'Morning Window · 6–8 AM',
+      badgeTone: 'blue',
+      iconType: 'water',
+      title:
+        soilMoistureAvg < 55
+          ? 'Irrigate thirsty root beds early'
+          : 'Watering recommended tomorrow morning',
+      description:
+        soilMoistureAvg < 55
+          ? `Soil saturation is at ${soilMoistureAvg}%. Early drip irrigation prevents midday wilting.`
+          : 'Dry sunny daylight ahead. Watering early cuts evaporation by up to 30%.',
+      actionType: 'schedule_irrigation',
+      actionLabel: 'Schedule',
+    });
+  }
+
+  // 2. Rain Expected — Skip Irrigation
+  if (rainyDay) {
+    recs.push({
+      id: 'rec-rain-skip',
+      badgeText: `${rainyDay.dayLabel} · ${rainyDay.rainProbability}% chance`,
+      badgeTone: 'blue',
+      iconType: 'rain',
+      title: `Rain expected ${rainyDay.dayLabel}`,
+      description: `Up to ${Math.max(rainyDay.rainMm, 6).toFixed(0)} mm forecast. Skip irrigation and let the rain do the work.`,
+      actionType: 'skip_irrigation',
+      actionLabel: 'Skip irrigation',
+      targetDay: rainyDay.dayLabel,
+    });
+  }
+
+  // 3. Fungal / Microclimate Care Card
+  if (weather.humidity >= 74) {
+    recs.push({
+      id: 'rec-fungal-watch',
+      badgeText: `Humidity ${weather.humidity}% · Watch`,
+      badgeTone: 'green',
+      iconType: 'leaf',
+      title: 'Keep foliage dry to prevent mildew',
+      description:
+        'Elevated dew point increases spore risk. Water root zones only and trim crowded lower leaves.',
+      actionType: 'ask_botanist',
+      actionLabel: 'Ask AI Botanist',
+    });
+  } else {
+    recs.push({
+      id: 'rec-pest-scouting',
+      badgeText: 'This week',
+      badgeTone: 'green',
+      iconType: 'leaf',
+      title: 'Favorable air & calm spray conditions',
+      description: `Wind is ${weather.windSpeed} km/h (${weather.windDirectionCompass}). Ideal time for foliar neem or micronutrient application.`,
+      actionType: 'ask_botanist',
+      actionLabel: 'Ask AI Botanist',
+    });
+  }
+
+  return recs;
+}

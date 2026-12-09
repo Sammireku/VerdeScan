@@ -1,7 +1,4 @@
-// Camera Capture Wizard matching Screen_Shot_2026-10-26_at_7.36.14_PM_8a89c157.png
-// Displays identified plant & disease in the floating frosted container,
-// with the '+' button opening a dropdown field for users to enter additional information/notes.
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Camera,
   Upload,
@@ -9,30 +6,37 @@ import {
   CheckCircle2,
   Trash2,
   ArrowRight,
-  SunMedium,
   Loader2,
   Volume2,
   VolumeX,
-  ShieldCheck,
   Plus,
-  X,
   ArrowLeft,
   FileText,
   MessageSquare,
   Check,
-  Sparkles,
   RefreshCw,
   Mic,
   MicOff,
   Sprout,
   Stethoscope,
+  Sparkles,
+  ScanLine,
+  ArrowUp,
+  ArrowDown,
+  ZoomIn,
+  SunMedium,
+  Focus,
 } from 'lucide-react';
 import { processImageFile, type DiagnosisCaptureImage } from '../../lib/image';
 import { queueRunner } from '../../lib/queue';
-import { useTranslations } from '../../lib/i18n';
 import { useVoiceDictation } from '../../lib/speech';
-import type { PlantPart, Locale, SubmitDiagnosisRes, PlantIdentificationResult, PlantLifeStage } from '@verdescan/shared';
-import { identifyPlantSpecies } from '../../lib/plant-identification';
+import type { PlantPart, Locale, SubmitDiagnosisRes, PlantIdentificationResult } from '@verdescan/shared';
+import {
+  identifyPlantSpecies,
+  getCloseMatchCandidates,
+  applySelectedCandidate,
+  type PlantCandidateOption,
+} from '../../lib/plant-identification';
 import {
   getAvailableInspectionCrops,
   saveCustomCrop,
@@ -40,15 +44,37 @@ import {
   type AvailableCrop,
 } from '../../lib/garden';
 import { triggerHaptic } from '../../lib/haptics';
+import { evaluateFramePixels, type CameraGuidanceResult } from '../../lib/camera-guidance';
+
+export interface PlantIdentifyCompletePayload {
+  result: PlantIdentificationResult;
+  thumbnailUrl: string;
+  capturedImages: DiagnosisCaptureImage[];
+}
 
 export interface CameraWizardProps {
   locale: Locale;
   isOnline: boolean;
   onDiagnosisComplete: (result: SubmitDiagnosisRes, thumbnail?: string) => void;
-  onPlantIdentified?: (result: PlantIdentificationResult, thumbnail?: string) => void;
+  onPlantIdentified?: (payload: PlantIdentifyCompletePayload) => void;
   onNavigateTab?: (tab: 'garden' | 'guides') => void;
   onClose?: () => void;
   initialMode?: 'identify' | 'diagnose';
+}
+
+function getSourceLabel(source?: string): string {
+  switch (source) {
+    case 'plantnet':
+      return 'Pl@ntNet';
+    case 'floraapi':
+      return 'FloraAPI';
+    case 'gemini':
+      return 'Botanical AI';
+    case 'in-app-db':
+      return 'In-App DB';
+    default:
+      return 'VerdeScan';
+  }
 }
 
 export function CameraWizard({
@@ -56,39 +82,60 @@ export function CameraWizard({
   isOnline,
   onDiagnosisComplete,
   onPlantIdentified,
-  onNavigateTab,
   onClose,
-  initialMode = 'diagnose',
+  initialMode = 'identify',
 }: CameraWizardProps) {
-  const tHome = useTranslations('home');
-  const tCamera = useTranslations('diagnose.camera');
-
   const [activeMode, setActiveMode] = useState<'identify' | 'diagnose'>(initialMode);
-  const [selectedStageHint, setSelectedStageHint] = useState<PlantLifeStage | 'auto'>('auto');
   const [images, setImages] = useState<DiagnosisCaptureImage[]>([]);
   const [isCapturingLive, setIsCapturingLive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  // Crops available for inspection
+  // Crops available for inspection in Disease Diagnose mode
   const [availableCrops, setAvailableCrops] = useState<AvailableCrop[]>([]);
   const [selectedCrop, setSelectedCrop] = useState<string>('monstera');
   const [showAddCustomCrop, setShowAddCustomCrop] = useState(false);
   const [newCropInput, setNewCropInput] = useState('');
 
-  // Dropdown for '+' button to enter additional picture information & what they see
+  // Floating Observations Drawer for Diagnose Disease mode
   const [showObservationsDropdown, setShowObservationsDropdown] = useState(false);
-
-  // Agronomic context & Quick Notes
   const [quickNotes, setQuickNotes] = useState('');
-  const [symptomsText, setSymptomsText] = useState('');
-  const [daysSince, setDaysSince] = useState<number>(3);
-  const [weather, setWeather] = useState<'dry' | 'wet' | 'hot' | 'cold' | 'mixed'>('wet');
-  const [watering, setWatering] = useState<'daily' | 'weekly' | 'rare'>('daily');
+
+  // Floating Candidate Selection Card in Identify Plant mode (>= 60% close matches)
+  const [identifyResult, setIdentifyResult] = useState<PlantIdentificationResult | null>(null);
+  const [closeCandidates, setCloseCandidates] = useState<PlantCandidateOption[]>([]);
+  const [brokenCandidateThumbs, setBrokenCandidateThumbs] = useState<Record<string, boolean>>({});
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [queuedNotification, setQueuedNotification] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isReadingAloud, setIsReadingAloud] = useState(false);
+
+  // Live Zoom & Optical Framing Guidance State
+  const [zoomLevel, setZoomLevel] = useState<1 | 1.5 | 2>(1);
+  const [guidance, setGuidance] = useState<CameraGuidanceResult | null>(null);
+  const [uploadQualityTip, setUploadQualityTip] = useState<string | null>(null);
+
+  const imagesRef = useRef<DiagnosisCaptureImage[]>([]);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const analysisCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hardwareZoomSupportedRef = useRef<boolean>(false);
+  const lastGuidanceCodeRef = useRef<string | null>(null);
+  const pendingGuidanceCountRef = useRef<number>(0);
+
+  useEffect(() => {
+    imagesRef.current = images;
+  }, [images]);
+
+  // Sync mode if parent changes initialMode
+  useEffect(() => {
+    setActiveMode(initialMode);
+    setIdentifyResult(null);
+    setCloseCandidates([]);
+    setActionError(null);
+    setQueuedNotification(null);
+  }, [initialMode]);
 
   // Hands-free Voice Dictation for Field Notes
   const {
@@ -103,10 +150,6 @@ export function CameraWizard({
     });
   });
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-
   // Load and subscribe to crops from garden / custom store
   const refreshCrops = useCallback(async () => {
     const list = await getAvailableInspectionCrops();
@@ -120,7 +163,6 @@ export function CameraWizard({
       });
     }
     setAvailableCrops(list);
-    setSelectedCrop('monstera');
   }, []);
 
   useEffect(() => {
@@ -141,9 +183,14 @@ export function CameraWizard({
     }
 
     const text =
-      locale === 'nl'
-        ? `VerdeScan Plantgezondheid Gids. Plaats het blad binnen het richtkruis. Tik op de plus knop om notities of symptomen toe te voegen.`
-        : `VerdeScan Plant Health Guide. Align the plant leaf inside the viewfinder reticle. Tap the plus button to enter notes and what you see.`;
+      activeMode === 'identify'
+        ? locale === 'nl'
+          ? 'VerdeScan Plantenherkenning. Houd het blad of de hele plant in het kader en maak een foto.'
+          : 'VerdeScan Plant Identification. Frame the leaves, flower, or whole plant inside the viewfinder and tap capture.'
+        : locale === 'nl'
+        ? 'VerdeScan Diagnose. Maak duidelijke foto’s van de symptomen en voeg notities toe met de plusknop.'
+        : 'VerdeScan Plant Disease Diagnosis. Capture clear close-up photos of spots or pests and add observations with the plus button.';
+
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = locale;
     utterance.onend = () => setIsReadingAloud(false);
@@ -152,114 +199,319 @@ export function CameraWizard({
     setIsReadingAloud(true);
   };
 
-  // Start live camera
-  const startCamera = async () => {
+  // Start live camera stream
+  const startCamera = useCallback(async () => {
     setCameraError(null);
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setCameraError('Live camera unavailable in this browser. Use gallery upload below.');
+        setIsCapturingLive(false);
+        return;
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       streamRef.current = stream;
+      hardwareZoomSupportedRef.current = false;
+
+      // Detect hardware zoom capability on active track
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
+        const caps = videoTrack.getCapabilities() as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
+        if (caps.zoom && caps.zoom.max >= 1.5) {
+          hardwareZoomSupportedRef.current = true;
+        }
+      }
+
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
       setIsCapturingLive(true);
     } catch {
-      setCameraError('Camera access unavailable. You can upload photos using the button below.');
+      setCameraError('Camera permission denied or unavailable. You can still upload a plant photo below.');
       setIsCapturingLive(false);
     }
-  };
+  }, []);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
+    hardwareZoomSupportedRef.current = false;
     setIsCapturingLive(false);
+  }, []);
+
+  // Apply Zoom (hardware constraint if supported, plus digital transform/crop fallback)
+  const applyCameraZoom = useCallback(async (targetZoom: 1 | 1.5 | 2) => {
+    triggerHaptic('tap');
+    setZoomLevel(targetZoom);
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (track && hardwareZoomSupportedRef.current && typeof track.applyConstraints === 'function') {
+      try {
+        const caps = track.getCapabilities() as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
+        const clamped = caps.zoom
+          ? Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom))
+          : targetZoom;
+        await track.applyConstraints({
+          advanced: [{ zoom: clamped } as MediaTrackConstraintSet & { zoom: number }],
+        });
+      } catch {
+        hardwareZoomSupportedRef.current = false;
+      }
+    }
   }, []);
 
   useEffect(() => {
     startCamera();
     return () => {
       stopCamera();
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
     };
-  }, []);
+  }, [startCamera, stopCamera]);
 
-  // Capture frame from live video
-  const captureFrame = async () => {
-    if (!videoRef.current) return;
-    if (images.length >= 4) {
-      triggerHaptic('warning');
-      setActionError('Maximum of 4 photos reached.');
+  // Real-Time Botanical Framing & Lighting Analyzer (~450ms loop when viewfinder is live)
+  useEffect(() => {
+    if (!isCapturingLive || isSubmitting || Boolean(identifyResult)) {
       return;
     }
 
-    triggerHaptic('shutter');
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    if (!analysisCanvasRef.current) {
+      analysisCanvasRef.current = document.createElement('canvas');
+      analysisCanvasRef.current.width = 72;
+      analysisCanvasRef.current.height = 54;
+    }
 
-    canvas.toBlob(async (blob) => {
-      if (!blob) return;
-      await handleBlobInput(blob, images.length === 0 ? 'leaf' : 'whole');
-    }, 'image/jpeg', 0.85);
-  };
+    const analyzeLiveFrame = () => {
+      const video = videoRef.current;
+      const canvas = analysisCanvasRef.current;
+      if (!video || !canvas || video.readyState < 2 || video.videoWidth === 0) return;
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const effectiveScale = hardwareZoomSupportedRef.current ? 1 : zoomLevel;
+      const cropW = vw / effectiveScale;
+      const cropH = vh / effectiveScale;
+      const sx = (vw - cropW) / 2;
+      const sy = (vh - cropH) / 2;
+
+      ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const next = evaluateFramePixels(imageData.data, canvas.width, canvas.height, {
+        zoomLevel,
+        mode: activeMode,
+      });
+
+      // Gentle 2-sample hysteresis to avoid erratic banner flipping
+      if (lastGuidanceCodeRef.current === next.code || next.status === 'warn') {
+        pendingGuidanceCountRef.current = 0;
+        setGuidance(next);
+      } else {
+        pendingGuidanceCountRef.current += 1;
+        if (pendingGuidanceCountRef.current >= 2 || lastGuidanceCodeRef.current === null) {
+          lastGuidanceCodeRef.current = next.code;
+          pendingGuidanceCountRef.current = 0;
+          setGuidance(next);
+        }
+      }
+    };
+
+    analyzeLiveFrame();
+    const timer = window.setInterval(analyzeLiveFrame, 450);
+    return () => window.clearInterval(timer);
+  }, [isCapturingLive, isSubmitting, identifyResult, zoomLevel, activeMode]);
+
+  // Execute plant identification on captured images and populate >= 60% close match card
+  const runPlantIdentification = useCallback(
+    async (targetImages: DiagnosisCaptureImage[]) => {
+      if (targetImages.length === 0) return;
+
+      setIsSubmitting(true);
+      setActionError(null);
+      setIdentifyResult(null);
+      setCloseCandidates([]);
+
+      try {
+        const result = await identifyPlantSpecies({
+          base64: targetImages[0].base64,
+          images: targetImages.map((img) => ({
+            base64: img.base64,
+            mimeType: 'image/jpeg',
+            part: img.part,
+          })),
+          mimeType: 'image/jpeg',
+          plantPart: targetImages[0].part,
+          notes: quickNotes.trim(),
+          stageHint: 'auto',
+          location: 'Garden & Agricultural Plot',
+        });
+
+        const candidates = getCloseMatchCandidates(result, 0.58);
+        setIdentifyResult(result);
+        setCloseCandidates(candidates);
+        setIsSubmitting(false);
+        triggerHaptic('success');
+      } catch (err: unknown) {
+        setIsSubmitting(false);
+        triggerHaptic('warning');
+        setActionError(
+          err instanceof Error ? err.message : 'Plant identification failed. Please snap another clear leaf photo.'
+        );
+      }
+    },
+    [quickNotes]
+  );
 
   // Process any File or Blob through EXIF stripper and quality analyzer
-  const handleBlobInput = async (blob: Blob | File, defaultPart: PlantPart = 'leaf') => {
-    if (images.length >= 4) return;
-    try {
-      const processed = await processImageFile(blob);
-      const previewUrl = URL.createObjectURL(processed.blob);
+  const processAndAppendImage = useCallback(
+    async (blob: Blob | File, defaultPart: PlantPart = 'leaf'): Promise<DiagnosisCaptureImage | null> => {
+      if (imagesRef.current.length >= 4) {
+        triggerHaptic('warning');
+        setActionError('Maximum of 4 photos reached.');
+        return null;
+      }
+      try {
+        const processed = await processImageFile(blob);
+        const previewUrl = URL.createObjectURL(processed.blob);
 
-      const newImage: DiagnosisCaptureImage = {
-        id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        blob: processed.blob,
-        previewUrl,
-        base64: processed.base64,
-        part: defaultPart,
-        width: processed.width,
-        height: processed.height,
-        quality: processed.quality,
-      };
+        const newImage: DiagnosisCaptureImage = {
+          id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          blob: processed.blob,
+          previewUrl,
+          base64: processed.base64,
+          part: defaultPart,
+          width: processed.width,
+          height: processed.height,
+          quality: processed.quality,
+        };
 
-      setImages((prev) => [...prev, newImage]);
-      triggerHaptic('tap');
-      setActionError(null);
-    } catch {
-      setActionError('Could not process photo. Please choose another image.');
+        const updated = [...imagesRef.current, newImage];
+        imagesRef.current = updated;
+        setImages(updated);
+        triggerHaptic('tap');
+        setActionError(null);
+        return newImage;
+      } catch {
+        setActionError('Could not process photo. Please choose another image.');
+        return null;
+      }
+    },
+    []
+  );
+
+  // Capture frame from live video (applying crop when digital zoom is active)
+  const captureFrame = async () => {
+    if (!videoRef.current) return;
+    if (isSubmitting) return;
+
+    triggerHaptic('shutter');
+    const video = videoRef.current;
+    const vw = video.videoWidth || 720;
+    const vh = video.videoHeight || 960;
+    const effectiveScale = hardwareZoomSupportedRef.current ? 1 : zoomLevel;
+    const cropW = vw / effectiveScale;
+    const cropH = vh / effectiveScale;
+    const sx = (vw - cropW) / 2;
+    const sy = (vh - cropH) / 2;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = vw;
+    canvas.height = vh;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(
+      async (blob) => {
+        if (!blob) return;
+        // In Identify mode, replace previous specimen shot unless user explicitly adds extra angle
+        if (activeMode === 'identify' && identifyResult === null && imagesRef.current.length > 0 && !isSubmitting) {
+          imagesRef.current.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+          imagesRef.current = [];
+          setImages([]);
+        }
+        const captured = await processAndAppendImage(blob, imagesRef.current.length === 0 ? 'leaf' : 'whole');
+        if (captured) {
+          if (captured.quality?.isBlurry) {
+            setUploadQualityTip('Photo looks slightly soft — hold steady for sharper leaf veins.');
+          } else if (captured.quality?.isDark) {
+            setUploadQualityTip('Photo is dimly lit — brighter daylight improves species confidence.');
+          } else {
+            setUploadQualityTip(null);
+          }
+          if (activeMode === 'identify') {
+            await runPlantIdentification(imagesRef.current);
+          }
+        }
+      },
+      'image/jpeg',
+      0.86
+    );
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    // Reset previous single scan when starting a fresh identification upload
+    if (activeMode === 'identify' && imagesRef.current.length > 0 && !identifyResult) {
+      imagesRef.current.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+      imagesRef.current = [];
+      setImages([]);
+    }
+
+    const remainingSlots = 4 - imagesRef.current.length;
+    const toProcess = Array.from(files).slice(0, remainingSlots);
+
+    let lastQuality: DiagnosisCaptureImage['quality'] | undefined;
+    for (let idx = 0; idx < toProcess.length; idx++) {
+      const processed = await processAndAppendImage(
+        toProcess[idx],
+        idx === 0 && imagesRef.current.length === 0 ? 'leaf' : 'whole'
+      );
+      if (processed) lastQuality = processed.quality;
+    }
+
+    if (lastQuality?.isBlurry) {
+      setUploadQualityTip('Uploaded image looks slightly blurry — crop close to a single crisp leaf if matches seem unsure.');
+    } else if (lastQuality?.isDark) {
+      setUploadQualityTip('Uploaded image is dark — brighter lighting boosts accuracy.');
+    } else {
+      setUploadQualityTip(null);
+    }
+
+    e.target.value = '';
+
+    if (activeMode === 'identify' && imagesRef.current.length > 0) {
+      await runPlantIdentification(imagesRef.current);
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    const remainingSlots = 4 - images.length;
-    const toProcess = Array.from(files).slice(0, remainingSlots);
-
-    toProcess.forEach((file, idx) => {
-      handleBlobInput(file, idx === 0 && images.length === 0 ? 'leaf' : 'whole');
-    });
-    e.target.value = '';
+  const handleRetake = () => {
+    triggerHaptic('tap');
+    imagesRef.current.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+    imagesRef.current = [];
+    setImages([]);
+    setIdentifyResult(null);
+    setCloseCandidates([]);
+    setActionError(null);
+    setUploadQualityTip(null);
   };
 
   const removeImage = (id: string) => {
     triggerHaptic('tap');
-    setImages((prev) => {
-      const item = prev.find((img) => img.id === id);
-      if (item) URL.revokeObjectURL(item.previewUrl);
-      return prev.filter((img) => img.id !== id);
-    });
-  };
-
-  const updatePart = (id: string, part: PlantPart) => {
-    setImages((prev) => prev.map((img) => (img.id === id ? { ...img, part } : img)));
+    const item = imagesRef.current.find((img) => img.id === id);
+    if (item) URL.revokeObjectURL(item.previewUrl);
+    const updated = imagesRef.current.filter((img) => img.id !== id);
+    imagesRef.current = updated;
+    setImages(updated);
   };
 
   const handleAddCustomCrop = (e: React.FormEvent) => {
@@ -271,11 +523,22 @@ export function CameraWizard({
     setShowAddCustomCrop(false);
   };
 
-  // Submit diagnosis or identification request
-  const handleSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (images.length === 0) {
-      setActionError('Please take or upload at least one plant photo.');
+  const handleSelectCandidate = (candidate: PlantCandidateOption) => {
+    if (!identifyResult) return;
+    triggerHaptic('success');
+    const enriched = applySelectedCandidate(identifyResult, candidate);
+    const primaryPreview = imagesRef.current[0]?.previewUrl || '';
+    onPlantIdentified?.({
+      result: enriched,
+      thumbnailUrl: primaryPreview,
+      capturedImages: imagesRef.current,
+    });
+  };
+
+  // Submit disease diagnosis request in Diagnose mode
+  const handleDiagnoseSubmit = async () => {
+    if (imagesRef.current.length === 0) {
+      setActionError('Take or upload at least one leaf photo to diagnose disease.');
       return;
     }
 
@@ -283,51 +546,22 @@ export function CameraWizard({
     setQueuedNotification(null);
     setActionError(null);
 
-    // If active mode is plant identification
-    if (activeMode === 'identify') {
-      try {
-        const result = await identifyPlantSpecies({
-          base64: images[0]?.base64,
-          mimeType: 'image/jpeg',
-          plantPart: images[0]?.part,
-          notes: quickNotes.trim(),
-          stageHint: selectedStageHint,
-          location: 'Garden & Agricultural Plot',
-        });
-        setIsSubmitting(false);
-        triggerHaptic('success');
-        if (onPlantIdentified) {
-          onPlantIdentified(result, images[0]?.previewUrl);
-        }
-      } catch (err: unknown) {
-        setIsSubmitting(false);
-        setActionError(err instanceof Error ? err.message : 'Plant identification failed. Try again.');
-      }
-      return;
-    }
-
     const clientRequestId = crypto.randomUUID();
-    const combinedSymptoms = [
-      symptomsText.trim(),
-      quickNotes.trim() ? `Field Observations: "${quickNotes.trim()}"` : '',
-    ]
-      .filter(Boolean)
-      .join(' | ');
+    const combinedSymptoms = quickNotes.trim() || 'Visual foliar diagnosis inspection';
 
     const context = {
       cropId: selectedCrop,
-      symptomsText: combinedSymptoms || 'Visual foliar diagnosis inspection',
-      daysSinceSymptoms: daysSince,
-      recentWeather: weather,
-      wateringFrequency: watering,
+      symptomsText: combinedSymptoms,
+      daysSinceSymptoms: 3,
+      recentWeather: 'wet' as const,
+      wateringFrequency: 'daily' as const,
     };
 
     try {
       if (!isOnline) {
-        // Enqueue offline in Dexie table
         await queueRunner.enqueue({
           id: clientRequestId,
-          images: images.map((img) => ({
+          images: imagesRef.current.map((img) => ({
             part: img.part,
             blob: img.blob,
             widthPx: img.width,
@@ -337,11 +571,10 @@ export function CameraWizard({
           locale: 'en',
         });
         triggerHaptic('success');
-        setQueuedNotification('Diagnosis saved offline in Dexie queue. It will automatically process when signal returns!');
+        setQueuedNotification('Diagnosis saved offline in queue. It will process automatically when signal returns.');
         setIsSubmitting(false);
       } else {
-        // Execute pipeline
-        const pipelinePayload = images.map((img) => ({
+        const pipelinePayload = imagesRef.current.map((img) => ({
           part: img.part,
           base64: img.base64,
           mimeType: 'image/jpeg',
@@ -358,7 +591,7 @@ export function CameraWizard({
 
         setIsSubmitting(false);
         triggerHaptic('success');
-        onDiagnosisComplete(res, images[0]?.previewUrl);
+        onDiagnosisComplete(res, imagesRef.current[0]?.previewUrl);
       }
     } catch (err: unknown) {
       setIsSubmitting(false);
@@ -367,436 +600,465 @@ export function CameraWizard({
   };
 
   const selectedCropObj = availableCrops.find((c) => c.id === selectedCrop);
+  const showingFrozenIdentifyFrame =
+    activeMode === 'identify' && images.length > 0 && (isSubmitting || Boolean(identifyResult));
+  const hasHighConfidenceAlternatives =
+    closeCandidates.filter((c) => c.confidence >= 0.58).length > 1;
+  const showLiveGuidance =
+    isCapturingLive &&
+    !isSubmitting &&
+    !identifyResult &&
+    Boolean(guidance && guidance.status !== 'good' && guidance.code !== 'optimal');
 
-  // Dynamic Identified Plant and Disease status based on user input, notes, and photos
-  const identifiedStatus = useMemo(() => {
-    const notesLower = (quickNotes + ' ' + symptomsText).toLowerCase();
-    const plantName = selectedCropObj?.name || 'Monstera';
-    const isIndoor = selectedCrop === 'monstera' || selectedCrop.includes('plant') || selectedCrop.includes('lily');
-
-    let disease = 'Healthy Canopy';
-    let severity: 'healthy' | 'warning' | 'flagged' = 'healthy';
-
-    if (notesLower.includes('pest') || notesLower.includes('bug') || notesLower.includes('insect') || notesLower.includes('base')) {
-      disease = 'Pest Activity / Aphids';
-      severity = 'warning';
-    } else if (notesLower.includes('spot') || notesLower.includes('ring') || notesLower.includes('brown')) {
-      disease = 'Early Blight / Leaf Spot';
-      severity = 'warning';
-    } else if (notesLower.includes('powder') || notesLower.includes('white') || notesLower.includes('mildew')) {
-      disease = 'Powdery Mildew';
-      severity = 'warning';
-    } else if (notesLower.includes('yellow') || notesLower.includes('fertiliz')) {
-      disease = 'Nutrient Chlorosis / Wilting';
-      severity = 'warning';
-    } else if (notesLower.includes('curl') || notesLower.includes('mosaic')) {
-      disease = 'Viral Mosaic Distortion';
-      severity = 'flagged';
-    } else if (images.length > 0) {
-      disease = 'Foliar Inspection Active';
-      severity = 'healthy';
+  const renderGuidanceIcon = () => {
+    switch (guidance?.code) {
+      case 'move_left':
+        return <ArrowLeft className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />;
+      case 'move_right':
+        return <ArrowRight className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />;
+      case 'move_up':
+        return <ArrowUp className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />;
+      case 'move_down':
+        return <ArrowDown className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />;
+      case 'move_closer':
+      case 'zoom_in':
+        return <ZoomIn className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />;
+      case 'too_dark':
+      case 'too_bright':
+        return <SunMedium className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+      case 'blurry':
+        return <Focus className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+      default:
+        return <ScanLine className="w-3.5 h-3.5 text-[#78C441] shrink-0" />;
     }
-
-    return {
-      plant: plantName,
-      location: isIndoor ? 'Indoors' : 'Field Crop',
-      disease,
-      severity,
-    };
-  }, [selectedCrop, selectedCropObj, quickNotes, symptomsText, images.length]);
+  };
 
   return (
-    <div className="space-y-4">
-      {/* 1. CAMERA VIEWFINDER MATCHING Screen_Shot_2026-10-26_at_7.36.14_PM_8a89c157.png */}
-      <div className="relative aspect-9/16 sm:aspect-3/4 w-full bg-[#0E1A11] rounded-3xl overflow-hidden shadow-2xl border-2 border-white/20 select-none">
-        {/* Live Camera Viewfinder Screen (Replaced static photo with camera screen) */}
+    <div className="relative w-full h-full min-h-[100dvh] bg-[#06110A] text-white overflow-hidden select-none flex flex-col justify-between">
+      {/* FULL-SCREEN VIEWFINDER / CAPTURED SPECIMEN CANVAS */}
+      <div className="absolute inset-0 z-0 overflow-hidden">
         <video
           ref={videoRef}
           playsInline
           autoPlay
           muted
-          className={`w-full h-full object-cover transition-opacity duration-300 ${
-            isCapturingLive ? 'opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'
+          style={
+            !hardwareZoomSupportedRef.current && zoomLevel > 1
+              ? { transform: `scale(${zoomLevel})`, transformOrigin: 'center center' }
+              : undefined
+          }
+          className={`w-full h-full object-cover transition-all duration-300 ${
+            isCapturingLive ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         />
 
-        {!isCapturingLive && (
-          <div className="relative w-full h-full flex flex-col items-center justify-center bg-[#0d1f14] text-white p-6 space-y-4">
-            {/* Live camera aperture / sensor scanner */}
-            <div className="relative w-28 h-28 rounded-full border-2 border-dashed border-[#78C441] flex items-center justify-center animate-spin-slow">
-              <div className="w-20 h-20 rounded-full border border-white/20 flex items-center justify-center bg-black/40">
-                <Camera className="w-8 h-8 text-[#78C441] animate-pulse" />
-              </div>
+        {/* Frozen Captured Image Preview while Scanning or Selecting Close Matches */}
+        {showingFrozenIdentifyFrame && images[0]?.previewUrl && (
+          <img
+            src={images[0].previewUrl}
+            alt="Captured plant specimen"
+            className="absolute inset-0 w-full h-full object-cover z-10 animate-in fade-in duration-200"
+          />
+        )}
+
+        {/* Full-Screen Continuous Scanning Beam Effect (Edge-to-Edge) */}
+        {!identifyResult && (isCapturingLive || isSubmitting) && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 z-15 pointer-events-none overflow-hidden"
+          >
+            <div className="verdescan-scan-beam absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-[#78C441] to-transparent shadow-[0_0_24px_rgba(120,196,65,0.95)]">
+              <div className="h-16 -mt-8 bg-gradient-to-b from-transparent via-[#78C441]/25 to-transparent" />
             </div>
-            <div className="text-center space-y-1.5 max-w-xs z-10">
-              <h3 className="text-sm font-extrabold text-white">Camera Viewfinder Active</h3>
-              <p className="text-[11px] text-[#A3D995]">
-                {cameraError || 'Initializing live lens stream for plant identification & diagnosis...'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={startCamera}
-              className="touch-target bg-[#78C441] hover:bg-[#6BB536] text-white text-xs font-bold px-4 py-2 rounded-xl shadow-md transition-all active:scale-95 flex items-center gap-1.5 min-h-[40px]"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Retry / Start Camera</span>
-            </button>
           </div>
         )}
 
-        {/* Top-Left Circular Back Button (<) matching attached image */}
-        <div className="absolute top-4 left-4 z-30">
-          <button
-            type="button"
-            onClick={onClose || stopCamera}
-            className="w-10 h-10 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md text-white flex items-center justify-center transition-all shadow-md active:scale-95 touch-target"
-            title="Back"
-            aria-label="Back"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Top-Center Mode Switcher Pill (Plant Identification vs Disease Diagnosis) */}
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30">
-          <div className="bg-black/50 backdrop-blur-md p-1 rounded-full border border-white/20 flex items-center gap-1 shadow-lg">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('tap');
-                setActiveMode('identify');
-              }}
-              className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all flex items-center gap-1.5 touch-target ${
-                activeMode === 'identify'
-                  ? 'bg-[#78C441] text-white shadow-sm'
-                  : 'text-white/70 hover:text-white'
-              }`}
-            >
-              <Sprout className="w-3.5 h-3.5" />
-              <span>Identify</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('tap');
-                setActiveMode('diagnose');
-              }}
-              className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all flex items-center gap-1.5 touch-target ${
-                activeMode === 'diagnose'
-                  ? 'bg-[#78C441] text-white shadow-sm'
-                  : 'text-white/70 hover:text-white'
-              }`}
-            >
-              <Stethoscope className="w-3.5 h-3.5" />
-              <span>Diagnose</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Top-Right Voice Instructions & EXIF Badge */}
-        <div className="absolute top-4 right-4 z-30 flex items-center gap-2">
-          <div className="bg-black/40 backdrop-blur-md text-[#D8F3DC] text-[10px] font-bold px-2.5 py-1 rounded-full border border-white/10 hidden sm:flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#78C441]" />
-            <span>EXIF Clean</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={playVoiceInstructions}
-            className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center text-white transition-all ${
-              isReadingAloud ? 'bg-[#E09F3E] animate-pulse' : 'bg-black/40 hover:bg-black/60'
-            }`}
-            title="Read instructions"
-          >
-            {isReadingAloud ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-        </div>
-
-        {/* CENTER FRAMING GUIDE RETICLE (Matching Screen_Shot_2026-10-26_at_7.36.14_PM_8a89c157.png) */}
-        <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6 z-20">
-          {/* Main White Rectangular Frame with Corner Brackets */}
-          <div className="relative w-64 h-72 sm:w-72 sm:h-80 border-2 border-white rounded-3xl flex flex-col justify-end overflow-hidden shadow-[0_0_15px_rgba(255,255,255,0.3)]">
-            {/* White Corner Highlights */}
-            <div className="w-6 h-6 border-t-4 border-l-4 border-white absolute top-0 left-0 rounded-tl-xl"></div>
-            <div className="w-6 h-6 border-t-4 border-r-4 border-white absolute top-0 right-0 rounded-tr-xl"></div>
-            <div className="w-6 h-6 border-b-4 border-l-4 border-white absolute bottom-0 left-0 rounded-bl-xl"></div>
-            <div className="w-6 h-6 border-b-4 border-r-4 border-white absolute bottom-0 right-0 rounded-br-xl"></div>
-
-            {/* Lower Half Frosted Scan Zone with Dashed Top Border (exact match!) */}
-            <div className="w-full h-1/2 bg-white/15 backdrop-blur-xs border-t-2 border-dashed border-white/80 relative flex items-center justify-center">
-              {/* Subtle animated scan beam */}
-              <div className="absolute inset-x-0 h-0.5 bg-[#78C441] shadow-[0_0_8px_#78C441] animate-pulse"></div>
-              <span className="text-[11px] font-bold text-white drop-shadow-md bg-black/30 px-3 py-1 rounded-full text-center">
-                {activeMode === 'identify'
-                  ? 'Align seedling, leaf, or full plant here'
-                  : 'Align leaf here'}
-              </span>
+        {/* Fallback Ambient Viewfinder if Hardware Camera Isn't Active */}
+        {!isCapturingLive && !showingFrozenIdentifyFrame && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-[#091A10] via-[#0E2919] to-[#06110A] px-6 text-center space-y-4">
+            <div className="w-24 h-24 rounded-full border-2 border-dashed border-[#78C441]/70 flex items-center justify-center bg-black/30">
+              <Camera className="w-9 h-9 text-[#78C441]" />
             </div>
-          </div>
-        </div>
-
-        {/* DROPDOWN FIELD OPENED BY '+' BUTTON: Additional Picture Information & What They See */}
-        {showObservationsDropdown && (
-          <div className="absolute bottom-28 inset-x-4 z-40 bg-black/85 backdrop-blur-xl border border-white/30 rounded-3xl p-4 text-white shadow-2xl space-y-3 animate-in fade-in slide-in-from-bottom-3 max-h-[60%] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-white/15 pb-2">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-[#4DB6AC] text-white flex items-center justify-center shadow-xs">
-                  <FileText className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-extrabold text-white leading-tight">
-                    Picture Notes & Observations
-                  </h4>
-                  <p className="text-[10px] text-white/70">
-                    Tell the AI what you see on the leaves, stems, or base
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {isDictationSupported && (
-                  <button
-                    type="button"
-                    onClick={isNotesDictating ? stopNotesDictation : startNotesDictation}
-                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${
-                      isNotesDictating
-                        ? 'bg-red-500 text-white animate-pulse'
-                        : 'bg-white/20 hover:bg-white/30 text-white'
-                    }`}
-                    title={isNotesDictating ? 'Stop Recording' : 'Voice Dictate'}
-                  >
-                    {isNotesDictating ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowObservationsDropdown(false)}
-                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs font-bold"
-                >
-                  ✕
-                </button>
-              </div>
+            <div className="space-y-1.5 max-w-xs">
+              <h3 className="text-base font-extrabold text-white">Camera Ready</h3>
+              <p className="text-xs text-[#A3D995] leading-relaxed">
+                {cameraError || 'Allow camera permission or upload a crisp plant photo from your gallery.'}
+              </p>
             </div>
-
-            {/* Free-text input */}
-            <div className="space-y-1">
-              <textarea
-                value={quickNotes}
-                onChange={(e) => setQuickNotes(e.target.value)}
-                rows={3}
-                placeholder="Describe what you see: e.g. Saw small insects near the base, applied fertilizer yesterday, brown spots with yellow halos..."
-                className="w-full text-xs font-medium bg-white/10 text-white placeholder-white/50 border border-white/20 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-[#4DB6AC]"
-                autoFocus
-              />
-              <div className="flex justify-between items-center text-[10px] text-white/60">
-                <span>Notes are attached to this photo diagnosis</span>
-                <span>{quickNotes.length}/300</span>
-              </div>
-            </div>
-
-            {/* Quick click-to-add tags */}
-            <div className="space-y-1">
-              <span className="text-[10px] uppercase font-bold text-white/75">Quick observation tags:</span>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  'Pests near base',
-                  'Fertilized yesterday',
-                  'Brown spots with yellow halos',
-                  'White powdery dust',
-                  'Curled leaf edges',
-                  'Midday wilting',
-                  'Watered 2 days ago',
-                ].map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => {
-                      setQuickNotes((prev) => (prev ? `${prev}, ${tag}` : tag));
-                    }}
-                    className="text-[10px] font-semibold text-white bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-full border border-white/10 transition-colors"
-                  >
-                    + {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Done button */}
-            <div className="pt-1 flex gap-2">
+            <div className="flex items-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => setShowObservationsDropdown(false)}
-                className="touch-target flex-1 bg-[#4DB6AC] hover:bg-[#399d94] text-white font-extrabold text-xs py-2.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 min-h-[40px]"
+                onClick={startCamera}
+                className="touch-target bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-4 py-2.5 rounded-full border border-white/20 flex items-center gap-1.5 min-h-[44px]"
               >
-                <Check className="w-4 h-4 stroke-[3]" />
-                <span>Save Notes</span>
+                <RefreshCw className="w-4 h-4" />
+                <span>Start Camera</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="touch-target bg-[#78C441] hover:bg-[#6BB536] text-[#081C11] text-xs font-extrabold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-1.5 min-h-[44px]"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Upload Photo</span>
               </button>
             </div>
           </div>
         )}
 
-        {/* BOTTOM FLOATING FROSTED CARD: IDENTIFIED PLANT & DISEASE + CYAN '+' BUTTON */}
-        <div className="absolute bottom-20 left-4 right-4 z-30">
-          <div className="relative bg-white/20 hover:bg-white/25 backdrop-blur-md border border-white/30 rounded-2xl p-2.5 flex items-center justify-between text-white shadow-lg transition-all">
-            <div
-              className="flex items-center gap-3 cursor-pointer flex-1 min-w-0"
-              onClick={() => setShowAddCustomCrop((prev) => !prev)}
-              title="Tap to switch plant or view inspection details"
-            >
-              {/* Plant / Photo Thumbnail */}
-              <div className="w-12 h-12 rounded-xl overflow-hidden bg-white/40 border border-white/40 shrink-0 relative">
-                <img
-                  src={
-                    images[0]?.previewUrl ||
-                    'https://images.unsplash.com/photo-1614594975525-e45190c55d0b?auto=format&fit=crop&w=120&q=80'
-                  }
-                  alt={identifiedStatus.plant}
-                  className="w-full h-full object-cover"
-                />
-                {images.length > 0 && (
-                  <span className="absolute bottom-0 right-0 bg-black/75 text-[9px] font-mono px-1 rounded-tl text-[#86EFAC]">
-                    {images.length}P
-                  </span>
-                )}
-              </div>
-
-              {/* Plant & Identified Disease Meta */}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] text-white/80 font-medium capitalize">
-                    {activeMode === 'identify' ? 'Botanical AI' : identifiedStatus.location}
-                  </span>
-                  <span className="text-white/40">•</span>
-                  <span
-                    className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full truncate ${
-                      activeMode === 'identify'
-                        ? 'bg-[#2D6A4F]/90 text-white'
-                        : identifiedStatus.severity === 'warning' || identifiedStatus.severity === 'flagged'
-                        ? 'bg-[#E09F3E]/90 text-white'
-                        : 'bg-[#78C441]/80 text-white'
-                    }`}
-                  >
-                    {activeMode === 'identify' ? 'Species & Stage' : identifiedStatus.disease}
-                  </span>
-                </div>
-
-                <h4 className="font-extrabold text-sm text-white tracking-wide truncate">
-                  {activeMode === 'identify'
-                    ? (images.length > 0 ? 'Specimen Ready to Classify' : 'Snap Seedling, Leaf or Plant')
-                    : identifiedStatus.plant}
-                </h4>
-
-                {quickNotes && (
-                  <p className="text-[10px] text-white/90 truncate italic flex items-center gap-1">
-                    <MessageSquare className="w-3 h-3 text-[#4DB6AC] shrink-0" />
-                    <span>&ldquo;{quickNotes}&rdquo;</span>
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Cyan / Teal Floating '+' Action Button (drops open additional information field) */}
-            <button
-              type="button"
-              onClick={() => setShowObservationsDropdown((prev) => !prev)}
-              className={`w-10 h-10 rounded-full transition-all flex items-center justify-center shadow-lg active:scale-95 touch-target shrink-0 ml-2 relative ${
-                showObservationsDropdown
-                  ? 'bg-white text-[#1A3B29] rotate-45'
-                  : quickNotes
-                  ? 'bg-[#4DB6AC] text-white ring-2 ring-white/50'
-                  : 'bg-[#4DB6AC] hover:bg-[#399d94] text-white'
-              }`}
-              title="Add notes, symptoms, or what you see in the pictures"
-              aria-label="Add notes or symptoms"
-            >
-              <Plus className="w-5 h-5 stroke-[2.5]" />
-              {quickNotes && !showObservationsDropdown && (
-                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#78C441] border-2 border-white flex items-center justify-center text-[8px] font-bold">
-                  ✓
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* CAMERA SHUTTER & UPLOAD TRIGGER BUTTONS */}
-        <div className="absolute bottom-4 inset-x-0 z-30 flex items-center justify-center gap-8 px-6">
-          {/* Upload Button */}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="w-12 h-12 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md text-white flex items-center justify-center border border-white/20 active:scale-95 transition-all shadow-md touch-target"
-            title="Upload from gallery"
-            aria-label="Upload from gallery"
-          >
-            <Upload className="w-5 h-5" />
-          </button>
-
-          {/* Big Circular Shutter Button */}
-          <button
-            type="button"
-            onClick={isCapturingLive ? captureFrame : startCamera}
-            disabled={images.length >= 4}
-            className="w-18 h-18 rounded-full bg-white/30 backdrop-blur-xs p-1.5 flex items-center justify-center border-4 border-white shadow-2xl active:scale-90 transition-all touch-target"
-            title="Take Photo"
-            aria-label="Take Photo"
-          >
-            <div className="w-full h-full rounded-full bg-white hover:bg-[#78C441] transition-colors flex items-center justify-center text-[#1A3B29]">
-              <Camera className="w-7 h-7" />
-            </div>
-          </button>
-
-          {/* Photo Counter Pill */}
-          <div className="w-12 h-12 rounded-full bg-black/40 backdrop-blur-md text-white flex flex-col items-center justify-center border border-white/20 shadow-md">
-            <span className="text-xs font-extrabold text-[#86EFAC]">{images.length}/4</span>
-            <span className="text-[8px] uppercase tracking-tighter text-white/70">Photos</span>
-          </div>
-        </div>
+        {/* Subtle Dark Scrims for Legibility in Daylight */}
+        <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/75 via-black/30 to-transparent pointer-events-none z-10" />
+        <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/85 via-black/45 to-transparent pointer-events-none z-10" />
       </div>
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/jpeg,image/webp,image/png"
-        multiple
-        onChange={handleFileUpload}
-        className="hidden"
-      />
+      {/* TOP CONTROLS: BACK BUTTON + TWO OPTIONS (IDENTIFY PLANT | DIAGNOSE DISEASE) + AUDIO GUIDE */}
+      <header className="relative z-30 pt-4 px-4 flex items-center justify-between gap-2 max-w-2xl w-full mx-auto">
+        <button
+          type="button"
+          onClick={() => {
+            stopCamera();
+            onClose?.();
+          }}
+          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/15 text-white flex items-center justify-center shadow-lg active:scale-95 transition-all"
+          title="Close Camera"
+          aria-label="Close Camera"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
 
-      {/* QUICK INLINE CROP SELECTOR OR ADD CUSTOM CROP */}
-      {showAddCustomCrop && (
-        <div className="bg-white rounded-2xl p-4 border border-[#E6EBE4] shadow-xs space-y-3">
+        {/* Two Options on Top: Identify Plant | Diagnose Disease */}
+        <div
+          role="tablist"
+          aria-label="Camera scan mode"
+          className="bg-black/60 backdrop-blur-xl p-1 rounded-full border border-white/20 flex items-center gap-1 shadow-xl"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMode === 'identify'}
+            onClick={() => {
+              triggerHaptic('tap');
+              setActiveMode('identify');
+              setIdentifyResult(null);
+              setCloseCandidates([]);
+              setActionError(null);
+            }}
+            className={`px-3.5 py-2 min-h-[40px] rounded-full text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+              activeMode === 'identify'
+                ? 'bg-[#78C441] text-[#081C11] shadow-sm'
+                : 'text-white/80 hover:text-white'
+            }`}
+          >
+            <Sprout className="w-3.5 h-3.5" />
+            <span>Identify Plant</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMode === 'diagnose'}
+            onClick={() => {
+              triggerHaptic('tap');
+              setActiveMode('diagnose');
+              setIdentifyResult(null);
+              setCloseCandidates([]);
+              setActionError(null);
+            }}
+            className={`px-3.5 py-2 min-h-[40px] rounded-full text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+              activeMode === 'diagnose'
+                ? 'bg-[#78C441] text-[#081C11] shadow-sm'
+                : 'text-white/80 hover:text-white'
+            }`}
+          >
+            <Stethoscope className="w-3.5 h-3.5" />
+            <span>Diagnose Disease</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={playVoiceInstructions}
+          className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full backdrop-blur-md border border-white/15 flex items-center justify-center text-white shadow-lg transition-all ${
+            isReadingAloud ? 'bg-[#E09F3E] animate-pulse' : 'bg-black/50 hover:bg-black/70'
+          }`}
+          title="Audio guidance"
+          aria-label="Audio guidance"
+        >
+          {isReadingAloud ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+        </button>
+      </header>
+
+      {/* UNOBSTRUCTED FULL-SCREEN VIEWPORT OVERLAY (CONDITIONAL GUIDANCE + SCAN STATUS + ZOOM) */}
+      {!identifyResult && (
+        <div className="relative z-20 flex-1 flex flex-col items-center justify-between px-4 py-3 pointer-events-none">
+          {/* Conditional Guidance Pill — rendered ONLY when camera framing/light/focus needs adjustment */}
+          <div className="flex flex-col items-center gap-1.5 pt-1">
+            {showLiveGuidance && guidance && (
+              <div
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border shadow-lg backdrop-blur-md flex items-center gap-2 transition-all animate-in fade-in duration-150 pointer-events-auto ${
+                  guidance.status === 'warn'
+                    ? 'bg-[#3B1E08]/90 border-amber-400 text-amber-100'
+                    : 'bg-black/70 border-white/25 text-white'
+                }`}
+              >
+                {renderGuidanceIcon()}
+                <span>{guidance.instruction}</span>
+                {guidance.suggestZoom && (
+                  <button
+                    type="button"
+                    onClick={() => applyCameraZoom(zoomLevel < 1.5 ? 1.5 : 2)}
+                    className="ml-1 bg-[#78C441] hover:bg-[#6BB536] text-[#081C11] text-[10px] font-black px-2.5 py-0.5 rounded-full min-h-[26px] transition-colors"
+                  >
+                    Zoom {zoomLevel < 1.5 ? '1.5x' : '2x'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {uploadQualityTip && (
+              <div className="bg-[#3B1E08]/90 border border-amber-400/50 text-amber-100 text-[11px] font-semibold px-3 py-1.5 rounded-full shadow backdrop-blur-md pointer-events-auto">
+                {uploadQualityTip}
+              </div>
+            )}
+          </div>
+
+          {/* Center Processing Indicator Only While Analyzing */}
+          {isSubmitting && (
+            <div className="bg-black/65 backdrop-blur-md border border-[#78C441]/50 rounded-3xl px-5 py-4 flex flex-col items-center justify-center gap-2 text-center shadow-2xl">
+              <div className="w-11 h-11 rounded-full bg-[#78C441]/20 border border-[#78C441] flex items-center justify-center">
+                <Loader2 className="w-5 h-5 text-[#86EFAC] animate-spin" />
+              </div>
+              <span className="text-xs font-extrabold text-white tracking-wide">
+                {activeMode === 'identify' ? 'Scanning Leaves & Flora...' : 'Analyzing Symptoms...'}
+              </span>
+              <span className="text-[11px] text-[#A3D995]">
+                {activeMode === 'identify'
+                  ? 'Matching Pl@ntNet, FloraAPI & Botanical Keys'
+                  : 'Running Agronomic Pathology Checks'}
+              </span>
+            </div>
+          )}
+
+          {/* Interactive Optical / Digital Zoom Selector (1x, 1.5x, 2x) */}
+          {isCapturingLive && !isSubmitting && (
+            <div className="mt-auto flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/20 rounded-full p-1 shadow-lg pointer-events-auto">
+              {([1, 1.5, 2] as const).map((z) => (
+                <button
+                  key={z}
+                  type="button"
+                  onClick={() => applyCameraZoom(z)}
+                  className={`px-3 py-1 min-h-[34px] rounded-full text-[11px] font-extrabold transition-all ${
+                    zoomLevel === z
+                      ? 'bg-[#78C441] text-[#081C11] shadow-xs'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                  aria-label={`Set camera zoom to ${z}x`}
+                >
+                  {z}x
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* FLOATING CANDIDATE SELECTION CARD (>= 60% CLOSE MATCHES) IN IDENTIFY PLANT MODE */}
+      {activeMode === 'identify' && identifyResult && (
+        <div className="relative z-40 mt-auto mx-4 mb-5 sm:mx-auto sm:max-w-lg w-auto animate-in fade-in slide-in-from-bottom-4">
+          <div className="bg-[#0B1D13]/92 backdrop-blur-xl border border-white/25 rounded-3xl p-4 shadow-2xl space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#86EFAC]" />
+                  <h3 className="text-sm font-black text-white">
+                    {hasHighConfidenceAlternatives
+                      ? 'Possible Plant Matches (60%+)'
+                      : 'Plant Match Found'}
+                  </h3>
+                </div>
+                <p className="text-[11px] text-white/75 leading-snug">
+                  {hasHighConfidenceAlternatives
+                    ? 'Leaves resemble multiple species — select the exact plant for growing tips & disease check.'
+                    : 'Tap the identified plant to open growing tips & enter disease symptoms.'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRetake}
+                className="shrink-0 bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-3 py-2 rounded-full border border-white/15 flex items-center gap-1 min-h-[40px] active:scale-95 transition-all"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retake</span>
+              </button>
+            </div>
+
+            <div className="max-h-[42dvh] overflow-y-auto space-y-2 pr-0.5">
+              {closeCandidates.map((candidate, index) => {
+                const candidateKey = `${candidate.scientificName}-${index}`;
+                const thumbSrc =
+                  (!brokenCandidateThumbs[candidateKey] && candidate.referenceImageUrl) ||
+                  images[0]?.previewUrl ||
+                  '';
+                const pct = Math.round(candidate.confidence * 100);
+
+                return (
+                  <button
+                    key={candidateKey}
+                    type="button"
+                    onClick={() => handleSelectCandidate(candidate)}
+                    className="w-full min-h-[64px] flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/10 hover:bg-[#78C441]/25 border border-white/15 hover:border-[#78C441] text-left transition-all active:scale-[0.99] group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-12 h-12 rounded-xl overflow-hidden bg-gradient-to-br from-[#1A3B29] to-[#2D6A4F] border border-white/20 shrink-0 flex items-center justify-center relative">
+                        <Sprout className="w-5 h-5 text-[#86EFAC]/70" />
+                        {thumbSrc && (
+                          <img
+                            src={thumbSrc}
+                            alt={candidate.commonName}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setBrokenCandidateThumbs((prev) => ({ ...prev, [candidateKey]: true }))
+                            }
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-sm font-extrabold text-white truncate">
+                          {candidate.commonName}
+                        </p>
+                        <p className="text-[11px] text-white/80 truncate">
+                          <span className="font-extrabold text-[#86EFAC]">{pct}% match</span>
+                          <span className="mx-1.5 text-white/40">&middot;</span>
+                          <span className="italic">{candidate.scientificName}</span>
+                        </p>
+                        <p className="text-[10px] text-white/60 truncate">
+                          {candidate.family || 'Botanical Taxon'} &middot; {getSourceLabel(candidate.source || identifyResult.source)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="w-9 h-9 rounded-full bg-white/15 group-hover:bg-[#78C441] text-white group-hover:text-[#081C11] flex items-center justify-center shrink-0 transition-colors">
+                      <ArrowRight className="w-4 h-4" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* OBSERVATIONS DROPDOWN SHEET IN DIAGNOSE MODE */}
+      {activeMode === 'diagnose' && showObservationsDropdown && (
+        <div className="relative z-40 mx-4 mb-2 sm:mx-auto sm:max-w-lg w-auto bg-[#0D1E14]/95 backdrop-blur-xl border border-white/25 rounded-3xl p-4 text-white shadow-2xl space-y-3 animate-in fade-in slide-in-from-bottom-3 max-h-[54dvh] overflow-y-auto">
+          <div className="flex items-center justify-between border-b border-white/15 pb-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-full bg-[#4DB6AC] text-white flex items-center justify-center">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-xs font-extrabold text-white">Disease Notes & Observations</h4>
+                <p className="text-[10px] text-white/70">Describe spots, pests, watering, or recent fertilizer</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {isDictationSupported && (
+                <button
+                  type="button"
+                  onClick={isNotesDictating ? stopNotesDictation : startNotesDictation}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
+                    isNotesDictating
+                      ? 'bg-red-500 text-white animate-pulse'
+                      : 'bg-white/20 hover:bg-white/30 text-white'
+                  }`}
+                  title={isNotesDictating ? 'Stop Recording' : 'Voice Dictate'}
+                >
+                  {isNotesDictating ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowObservationsDropdown(false)}
+                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <textarea
+            value={quickNotes}
+            onChange={(e) => setQuickNotes(e.target.value.slice(0, 300))}
+            rows={3}
+            placeholder="e.g. Brown rings on lower leaves, white dust on undersides, saw small aphids near stem..."
+            className="w-full text-xs font-medium bg-white/10 text-white placeholder-white/50 border border-white/20 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-[#78C441]"
+          />
+
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              'Pests near base',
+              'Brown spots with yellow halos',
+              'White powdery dust',
+              'Curled leaf edges',
+              'Midday wilting',
+            ].map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setQuickNotes((prev) => (prev ? `${prev}, ${tag}` : tag))}
+                className="text-[11px] font-semibold text-white bg-white/15 hover:bg-white/25 px-2.5 py-1.5 rounded-full border border-white/10 min-h-[36px]"
+              >
+                + {tag}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowObservationsDropdown(false)}
+            className="touch-target w-full bg-[#78C441] hover:bg-[#6BB536] text-[#081C11] font-extrabold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 min-h-[44px]"
+          >
+            <Check className="w-4 h-4 stroke-[3]" />
+            <span>Save Observations</span>
+          </button>
+        </div>
+      )}
+
+      {/* INLINE CROP SWITCHER DRAWER IN DIAGNOSE MODE */}
+      {activeMode === 'diagnose' && showAddCustomCrop && (
+        <div className="relative z-40 mx-4 mb-2 sm:mx-auto sm:max-w-lg w-auto bg-[#0D1E14]/95 backdrop-blur-xl border border-white/25 rounded-3xl p-4 text-white shadow-2xl space-y-3 animate-in fade-in slide-in-from-bottom-2">
           <div className="flex items-center justify-between">
-            <h4 className="text-xs font-extrabold text-[#19201D]">Select or Add Inspected Plant</h4>
+            <h4 className="text-xs font-extrabold text-white">Select or Add Plant for Diagnosis</h4>
             <button
               type="button"
               onClick={() => setShowAddCustomCrop(false)}
-              className="text-stone-400 hover:text-stone-700 text-xs font-bold"
+              className="w-8 h-8 rounded-full bg-white/15 text-white text-xs font-bold flex items-center justify-center"
             >
               ✕
             </button>
           </div>
-
           <form onSubmit={handleAddCustomCrop} className="flex gap-2">
             <input
               type="text"
               value={newCropInput}
               onChange={(e) => setNewCropInput(e.target.value)}
-              placeholder="e.g. Fiddle Leaf Fig, Cassava, Maize..."
-              className="flex-1 text-xs font-bold bg-[#F6F8F5] border border-[#E6EBE4] rounded-xl px-3 py-2 min-h-[40px] focus:outline-none focus:ring-2 focus:ring-[#78C441]"
+              placeholder="e.g. Tomato, Cassava, Monstera..."
+              className="flex-1 text-xs font-bold bg-white/10 border border-white/20 text-white placeholder-white/50 rounded-xl px-3 py-2 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#78C441]"
             />
             <button
               type="submit"
               disabled={!newCropInput.trim()}
-              className="bg-[#78C441] hover:bg-[#6BB536] disabled:bg-stone-200 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-colors"
+              className="bg-[#78C441] hover:bg-[#6BB536] disabled:bg-white/20 text-[#081C11] font-extrabold text-xs px-4 py-2 rounded-xl min-h-[44px]"
             >
               Add
             </button>
           </form>
-
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {availableCrops.slice(0, 8).map((c) => (
+          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+            {availableCrops.slice(0, 10).map((c) => (
               <button
                 key={c.id}
                 type="button"
@@ -804,10 +1066,10 @@ export function CameraWizard({
                   setSelectedCrop(c.id);
                   setShowAddCustomCrop(false);
                 }}
-                className={`text-xs font-bold px-3 py-1.5 rounded-full transition-all flex items-center gap-1 ${
+                className={`text-xs font-bold px-3 py-1.5 rounded-full transition-all flex items-center gap-1 min-h-[36px] ${
                   selectedCrop === c.id
-                    ? 'bg-[#182635] text-white shadow-xs'
-                    : 'bg-[#F6F8F5] text-[#5E6D65] border border-[#E6EBE4]'
+                    ? 'bg-[#78C441] text-[#081C11]'
+                    : 'bg-white/10 text-white/85 border border-white/15'
                 }`}
               >
                 <span>{c.icon}</span>
@@ -818,176 +1080,173 @@ export function CameraWizard({
         </div>
       )}
 
-      {/* 2. ATTACHED PHOTOS TRAY (Up to 4 photos) */}
-      {images.length > 0 && (
-        <div className="bg-white rounded-2xl p-4 border border-[#E6EBE4] shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#19201D]">
-              Attached Photos ({images.length} of 4):
-            </span>
-            <span className="text-[11px] text-[#5E6D65]">Select plant part for each photo</span>
-          </div>
+      {/* BOTTOM DOCK: STATUS ERRORS + DIAGNOSE TOOLS + SHUTTER CONTROLS */}
+      {!identifyResult && (
+        <footer className="relative z-30 px-4 pb-6 pt-2 space-y-3 max-w-lg w-full mx-auto">
+          {actionError && (
+            <div className="p-3 bg-[#7F1D1D]/90 backdrop-blur-md border border-red-400/40 rounded-2xl text-xs text-white flex items-center justify-between gap-2 shadow-lg">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-red-300 shrink-0" />
+                <span className="truncate">{actionError}</span>
+              </div>
+              {activeMode === 'identify' && images.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => runPlantIdentification(images)}
+                  className="shrink-0 bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full text-[11px] font-bold"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {images.map((img, index) => (
-              <div
-                key={img.id}
-                className="bg-[#F6F8F5] rounded-xl border border-[#E6EBE4] p-2 space-y-2 relative"
-              >
-                <div className="relative aspect-square rounded-lg overflow-hidden bg-stone-100">
-                  <img
-                    src={img.previewUrl}
-                    alt={`Photo ${index + 1}`}
-                    className="w-full h-full object-cover"
-                  />
+          {queuedNotification && (
+            <div className="p-3 bg-[#78350F]/90 backdrop-blur-md border border-amber-400/40 rounded-2xl text-xs text-white flex items-center gap-2 shadow-lg">
+              <CheckCircle2 className="w-4 h-4 text-[#86EFAC] shrink-0" />
+              <span>{queuedNotification}</span>
+            </div>
+          )}
+
+          {/* Diagnose Mode Multi-Photo & Crop Context Frosted Bar */}
+          {activeMode === 'diagnose' && (
+            <div className="space-y-2.5">
+              {images.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                  {images.map((img, i) => (
+                    <div
+                      key={img.id}
+                      className="relative w-14 h-14 rounded-xl overflow-hidden border-2 border-white/30 shrink-0 bg-black/50"
+                    >
+                      <img src={img.previewUrl} alt={`Shot ${i + 1}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removeImage(img.id)}
+                        className="absolute top-0.5 right-0.5 w-6 h-6 rounded-full bg-black/75 text-white flex items-center justify-center"
+                        aria-label="Remove photo"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
                   <button
                     type="button"
-                    onClick={() => removeImage(img.id)}
-                    className="absolute top-1 right-1 bg-black/80 hover:bg-[#BC4749] text-white w-7 h-7 rounded-lg flex items-center justify-center transition-colors shadow-sm"
-                    title="Remove"
+                    onClick={handleDiagnoseSubmit}
+                    disabled={isSubmitting}
+                    className="ml-auto shrink-0 bg-[#78C441] hover:bg-[#6BB536] text-[#081C11] font-extrabold text-xs px-4 py-3 rounded-2xl shadow-lg flex items-center gap-1.5 min-h-[48px] active:scale-95 transition-all"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Analyzing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Diagnose ({images.length})</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
                   </button>
-                  <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[9px] font-mono px-1 py-0.5 rounded">
-                    {img.width}x{img.height}
-                  </span>
                 </div>
+              )}
 
-                {/* Part Selector */}
-                <select
-                  value={img.part}
-                  onChange={(e) => updatePart(img.id, e.target.value as PlantPart)}
-                  className="w-full text-[11px] font-bold bg-white border border-[#E6EBE4] rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-[#78C441] focus:outline-none"
+              <div className="bg-white/15 backdrop-blur-xl border border-white/25 rounded-2xl p-2.5 flex items-center justify-between gap-2 shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCustomCrop((prev) => !prev)}
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left min-h-[44px]"
                 >
-                  <option value="leaf">🍃 Leaf</option>
-                  <option value="stem">🎋 Stem</option>
-                  <option value="fruit">🍅 Fruit</option>
-                  <option value="flower">🌸 Flower</option>
-                  <option value="root">🥔 Root</option>
-                  <option value="whole">🌿 Whole Plant</option>
-                </select>
-
-                {/* Quality warning if any */}
-                {img.quality.warnings.length > 0 && (
-                  <div className="text-[10px] text-[#E09F3E] bg-[#FEF3C7] p-1 rounded font-semibold flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{img.quality.warnings[0]}</span>
+                  <div className="w-10 h-10 rounded-xl bg-black/35 border border-white/20 flex items-center justify-center text-lg shrink-0">
+                    {selectedCropObj?.icon || '🌿'}
                   </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-bold text-[#A3D995] uppercase tracking-wider">
+                      Inspecting Plant &middot; Tap to change
+                    </p>
+                    <p className="text-xs font-extrabold text-white truncate">
+                      {selectedCropObj?.name || 'Monstera'}
+                    </p>
+                    {quickNotes && (
+                      <p className="text-[10px] text-white/80 truncate flex items-center gap-1">
+                        <MessageSquare className="w-3 h-3 text-[#4DB6AC] shrink-0" />
+                        <span>{quickNotes}</span>
+                      </p>
+                    )}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowObservationsDropdown((prev) => !prev)}
+                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shadow-md active:scale-95 transition-all shrink-0 ${
+                    showObservationsDropdown
+                      ? 'bg-white text-[#1A3B29] rotate-45'
+                      : 'bg-[#4DB6AC] hover:bg-[#399d94] text-white'
+                  }`}
+                  title="Add disease notes & symptoms"
+                  aria-label="Add disease notes"
+                >
+                  <Plus className="w-5 h-5 stroke-[2.5]" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Shutter Action Row */}
+          <div className="flex items-center justify-center gap-8 pt-1">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isSubmitting}
+              className="w-12 h-12 min-w-[44px] min-h-[44px] rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white flex items-center justify-center border border-white/25 active:scale-95 transition-all shadow-lg"
+              title="Upload photo from gallery"
+              aria-label="Upload photo from gallery"
+            >
+              <Upload className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={isCapturingLive ? captureFrame : () => fileInputRef.current?.click()}
+              disabled={isSubmitting || (activeMode === 'diagnose' && images.length >= 4)}
+              className="w-20 h-20 rounded-full bg-white/25 backdrop-blur-xs p-1.5 flex items-center justify-center border-4 border-white shadow-2xl active:scale-90 transition-all disabled:opacity-60"
+              title={activeMode === 'identify' ? 'Capture & Identify Plant' : 'Capture Symptom Photo'}
+              aria-label={activeMode === 'identify' ? 'Capture & Identify Plant' : 'Capture Symptom Photo'}
+            >
+              <div className="w-full h-full rounded-full bg-white hover:bg-[#D8F3DC] transition-colors flex items-center justify-center text-[#081C11]">
+                {isSubmitting ? (
+                  <Loader2 className="w-7 h-7 animate-spin text-[#2D6A4F]" />
+                ) : (
+                  <Camera className="w-7 h-7" />
                 )}
               </div>
-            ))}
+            </button>
+
+            <div className="w-12 h-12 min-w-[44px] min-h-[44px] rounded-full bg-black/55 backdrop-blur-md text-white flex flex-col items-center justify-center border border-white/25 shadow-lg">
+              {activeMode === 'identify' ? (
+                <>
+                  <Sprout className="w-4 h-4 text-[#86EFAC]" />
+                  <span className="text-[9px] font-bold text-white/80">Auto</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-xs font-extrabold text-[#86EFAC]">{images.length}/4</span>
+                  <span className="text-[8px] uppercase text-white/70">Photos</span>
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        </footer>
       )}
 
-      {/* 3. FREE-TEXT OBSERVATIONS FIELD (Synced with the '+' button dropdown) */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E6EBE4] shadow-xs space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-extrabold text-[#19201D] flex items-center gap-1.5">
-            <FileText className="w-4 h-4 text-[#4DB6AC]" />
-            <span>Additional Information & Picture Notes</span>
-          </label>
-          <div className="flex items-center gap-2">
-            {isDictationSupported && (
-              <button
-                type="button"
-                onClick={isNotesDictating ? stopNotesDictation : startNotesDictation}
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 transition-all ${
-                  isNotesDictating
-                    ? 'bg-red-500 text-white animate-pulse'
-                    : 'bg-[#E8F5E9] text-[#2D6A4F] hover:bg-[#C8E6C9]'
-                }`}
-              >
-                {isNotesDictating ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
-                <span>{isNotesDictating ? 'Listening...' : 'Voice Dictate'}</span>
-              </button>
-            )}
-            <span className="text-[10px] text-[#5E6D65] font-mono">{quickNotes.length}/300</span>
-          </div>
-        </div>
-        <p className="text-[11px] text-[#5E6D65]">
-          Describe what you see on the pictures (e.g. &lsquo;applied fertilizer yesterday&rsquo;, &lsquo;saw pests near the base&rsquo;, leaf color or spots).
-        </p>
-        <textarea
-          value={quickNotes}
-          onChange={(e) => setQuickNotes(e.target.value.slice(0, 300))}
-          rows={2}
-          placeholder="e.g. Applied fertilizer yesterday, saw pests near the base, yellow spots with brown rings..."
-          className="w-full text-xs font-medium bg-[#F6F8F5] border border-[#E6EBE4] rounded-xl p-3 focus:ring-2 focus:ring-[#4DB6AC] focus:outline-none"
-        />
-
-        {/* Quick Tag Pills */}
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {[
-            'Fertilized yesterday',
-            'Pests near base',
-            'Yellow spots with rings',
-            'Watered 2 days ago',
-            'Curled leaf edges',
-          ].map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => {
-                setQuickNotes((prev) => (prev ? `${prev}, ${tag}` : tag));
-              }}
-              className="text-[10px] font-semibold text-[#5E6D65] bg-[#F6F8F5] hover:bg-[#EBF0E9] border border-[#E6EBE4] px-2.5 py-1 rounded-full transition-colors"
-            >
-              + {tag}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 4. SUBMIT DIAGNOSIS BUTTON */}
-      <div className="pt-1">
-        {actionError && (
-          <div className="p-3 bg-[#FEE2E2] border border-[#FCA5A5] rounded-xl text-xs text-[#BC4749] flex items-center gap-2 mb-3">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{actionError}</span>
-          </div>
-        )}
-        {queuedNotification && (
-          <div className="p-3 bg-[#FEF3C7] border border-[#FDE68A] rounded-xl text-xs text-[#92400E] flex items-center gap-2 mb-3">
-            <CheckCircle2 className="w-4 h-4 text-[#78C441] shrink-0" />
-            <span>{queuedNotification}</span>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={isSubmitting || images.length === 0}
-          className={`touch-target w-full py-4 rounded-2xl text-sm font-extrabold text-white transition-all shadow-md flex items-center justify-center gap-2 min-h-[52px] ${
-            isSubmitting || images.length === 0
-              ? 'bg-stone-300 text-stone-500 cursor-not-allowed'
-              : activeMode === 'identify'
-              ? 'bg-[#1A3B29] hover:bg-[#12281C] active:scale-[0.98]'
-              : 'bg-[#78C441] hover:bg-[#6BB536] active:scale-[0.98]'
-          }`}
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="w-5 h-5 animate-spin" />
-              <span>
-                {activeMode === 'identify'
-                  ? 'Identifying Species & Growth Stage...'
-                  : 'Analyzing with Agronomy AI...'}
-              </span>
-            </>
-          ) : activeMode === 'identify' ? (
-            <>
-              <Sprout className="w-5 h-5 text-[#86EFAC]" />
-              <span>Identify Plant & Growth Stage ({images.length}/4)</span>
-            </>
-          ) : (
-            <>
-              <span>Diagnose Plant Health Now ({images.length}/4)</span>
-              <ArrowRight className="w-5 h-5" />
-            </>
-          )}
-        </button>
-      </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/webp,image/png"
+        multiple={activeMode === 'diagnose'}
+        onChange={handleFileUpload}
+        className="hidden"
+      />
     </div>
   );
 }

@@ -1,13 +1,35 @@
 // T-085: Plant Species & Growth Stage Identification Tests
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import {
   CURATED_PLANT_IDENTIFICATIONS,
   getOfflinePlantIdentification,
   identifyPlantSpecies,
+  getCloseMatchCandidates,
+  applySelectedCandidate,
 } from '../plant-identification';
+import {
+  saveRecentIdentification,
+  getRecentIdentificationsSync,
+  clearRecentIdentifications,
+} from '../recent-identifications';
+import {
+  handlePlantIdentifyRequest,
+  handlePlantSearchRequest,
+} from '../../server/plant-identify-handler';
 import { PlantIdentificationResultSchema, type PlantLifeStage } from '@verdescan/shared';
 
 describe('Plant Species & Growth Stage Identification Engine', () => {
+  beforeEach(async () => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.clear();
+    }
+    await clearRecentIdentifications();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('contains comprehensive botanical profiles spanning seedling to mature stages for all core crops', () => {
     expect(CURATED_PLANT_IDENTIFICATIONS.length).toBeGreaterThanOrEqual(6);
 
@@ -120,5 +142,153 @@ describe('Plant Species & Growth Stage Identification Engine', () => {
     expect(result.growthStage).toBe('seedling');
     expect(result.isSeedling).toBe(true);
     expect(result.confidence).toBeGreaterThan(0.9);
+  });
+
+  it('filters close matches to >= 60% sorted descending and falls back cleanly when scores are lower', () => {
+    const base = getOfflinePlantIdentification({ notes: 'Tomato leaf', stageHint: 'vegetative' });
+    const withLookalikes = {
+      ...base,
+      confidence: 0.72,
+      closeMatches: [
+        { commonName: 'Tomato', scientificName: 'Solanum lycopersicum', confidence: 0.72 },
+        { commonName: 'Currant Tomato', scientificName: 'Solanum pimpinellifolium', confidence: 0.64 },
+        { commonName: 'Wild Nightshade', scientificName: 'Solanum nigrum', confidence: 0.60 },
+        { commonName: 'Bell Pepper', scientificName: 'Capsicum annuum', confidence: 0.32 },
+      ],
+    };
+
+    const filtered = getCloseMatchCandidates(withLookalikes, 0.6);
+    expect(filtered.map((c) => c.scientificName)).toEqual([
+      'Solanum lycopersicum',
+      'Solanum pimpinellifolium',
+      'Solanum nigrum',
+    ]);
+
+    const lowConfidenceOnly = {
+      ...base,
+      commonName: 'Low Match 1',
+      scientificName: 'Species one',
+      confidence: 0.42,
+      closeMatches: [
+        { commonName: 'Low Match 1', scientificName: 'Species one', confidence: 0.42 },
+        { commonName: 'Low Match 2', scientificName: 'Species two', confidence: 0.35 },
+      ],
+      alternativeMatches: [],
+    };
+    const fallback = getCloseMatchCandidates(lowConfidenceOnly, 0.6);
+    expect(fallback.length).toBe(2);
+    expect(fallback[0].confidence).toBe(0.42);
+  });
+
+  it('applies user-selected close match candidate and enriches curated growing tips', () => {
+    const base = getOfflinePlantIdentification({ notes: 'Leaf scan', stageHint: 'flowering' });
+    const enriched = applySelectedCandidate(base, {
+      commonName: 'Pepper / Chili',
+      scientificName: 'Capsicum annuum',
+      confidence: 0.67,
+      suggestedCropId: 'pepper',
+    });
+
+    expect(enriched.commonName).toBe('Pepper / Chili');
+    expect(enriched.scientificName).toBe('Capsicum annuum');
+    expect(enriched.confidence).toBe(0.67);
+    expect(enriched.suggestedCropId).toBe('pepper');
+    expect(enriched.careRecommendations.soilAndNutrition.toLowerCase()).toContain('phosphorus');
+  });
+
+  it('saves and retrieves recently identified plants with camera thumbnails', async () => {
+    const identified = getOfflinePlantIdentification({ notes: 'Monstera', stageHint: 'mature' });
+    const saved = await saveRecentIdentification(identified, 'data:image/jpeg;base64,/9j/4AAQ');
+
+    expect(saved.commonName).toBe(identified.commonName);
+    expect(saved.thumbnailUrl).toContain('data:image/jpeg');
+
+    const recent = getRecentIdentificationsSync();
+    expect(recent.length).toBe(1);
+    expect(recent[0].scientificName).toBe('Monstera deliciosa');
+  });
+
+  it('maps FloraAPI global search schema fields cleanly via handlePlantSearchRequest', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          results: [
+            {
+              id: 1336,
+              scientific_name: 'Solanum lycopersicum',
+              common_names: ['Garden Tomato'],
+              family_name: 'Solanaceae',
+              genus_name: 'Solanum',
+              preferred_image_url: 'https://example.org/tomato.jpg',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const searchResult = await handlePlantSearchRequest('tomato');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(searchResult.source).toBe('floraapi');
+    expect(searchResult.results).toHaveLength(1);
+    expect(searchResult.results[0]).toMatchObject({
+      commonName: 'Garden Tomato',
+      scientificName: 'Solanum lycopersicum',
+      family: 'Solanaceae',
+      genus: 'Solanum',
+      referenceImageUrl: 'https://example.org/tomato.jpg',
+      source: 'floraapi',
+    });
+  });
+
+  it('retries Pl@ntNet with organs=auto and enriches with FloraAPI metadata', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('Bad organ', { status: 400 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                score: 0.87,
+                species: {
+                  scientificNameWithoutAuthor: 'Solanum lycopersicum',
+                  commonNames: ['Tomato'],
+                  family: { scientificName: 'Solanaceae' },
+                  genus: { scientificName: 'Solanum' },
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                family_name: 'Solanaceae',
+                genus_name: 'Solanum',
+                nativity: 'Introduced',
+                preferred_image_url: 'https://example.org/flora-tomato.jpg',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    const outcome = await handlePlantIdentifyRequest({
+      base64: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/',
+      plantPart: 'leaf',
+      stageHint: 'flowering',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(outcome.source).toBe('plantnet');
+    expect(outcome.result.commonName).toBe('Tomato');
+    expect(outcome.result.referenceImageUrl).toBe('https://example.org/flora-tomato.jpg');
+    expect(outcome.result.botanicalFeatures.some((f) => f.includes('Introduced'))).toBe(true);
   });
 });

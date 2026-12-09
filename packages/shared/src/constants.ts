@@ -16,8 +16,8 @@ export const PHASE_1_GATES: EvalGates = {
 };
 
 export const REMOTE_CONFIG_DEFAULTS = {
-  ai_model_diagnosis: 'gemini-3.8-flash',
-  ai_model_fallback: 'gemini-3.8-flash',
+  ai_model_diagnosis: 'gemini-4-hydrogen',
+  ai_model_fallback: 'gemini-4-hydrogen',
   ai_max_output_tokens: 1024,
   ai_temperature: 0.2,
   diag_free_monthly_limit: 20,

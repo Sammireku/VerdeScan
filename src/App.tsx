@@ -27,6 +27,7 @@ import { I18nProvider, useLocale } from './lib/i18n';
 import { AuthProvider, useAuth } from './lib/auth';
 import { startReminderScheduler } from './lib/notification-scheduler';
 import { SplashScreen } from './components/SplashScreen';
+import type { RecentIdentificationItem } from './lib/recent-identifications';
 
 function MainAppShell() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -37,7 +38,8 @@ function MainAppShell() {
 
   // Modals & Sub-views
   const [isScanOpen, setIsScanOpen] = useState(false);
-  const [scanMode, setScanMode] = useState<'identify' | 'diagnose'>('diagnose');
+  const [scanMode, setScanMode] = useState<'identify' | 'diagnose'>('identify');
+  const [selectedRecentPlant, setSelectedRecentPlant] = useState<RecentIdentificationItem | null>(null);
   const [isPremiumOpen, setIsPremiumOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -101,8 +103,15 @@ function MainAppShell() {
     };
   }, []);
 
-  const handleOpenScan = (mode: 'identify' | 'diagnose' = 'diagnose') => {
+  const handleOpenScan = (mode: 'identify' | 'diagnose' = 'identify') => {
+    setSelectedRecentPlant(null);
     setScanMode(mode);
+    setIsScanOpen(true);
+  };
+
+  const handleOpenRecentPlant = (item: RecentIdentificationItem) => {
+    setSelectedRecentPlant(item);
+    setScanMode('identify');
     setIsScanOpen(true);
   };
 
@@ -208,6 +217,7 @@ function MainAppShell() {
             {activeTab === 'home' && (
               <HomeView
                 onOpenScan={handleOpenScan}
+                onOpenRecentPlant={handleOpenRecentPlant}
                 onOpenSettings={() => setIsSettingsOpen(true)}
                 onOpenPremium={() => setIsPremiumOpen(true)}
                 onOpenAuth={() => setIsAuthOpen(true)}
@@ -283,16 +293,28 @@ function MainAppShell() {
         }}
       />
 
-      {/* Full-Screen Scan / Camera Wizard Modal (with First Attached Image UI) */}
+      {/* Full-Screen Scan / Camera Wizard Modal */}
       <ScanModal
         isOpen={isScanOpen}
-        onClose={() => setIsScanOpen(false)}
+        onClose={() => {
+          setIsScanOpen(false);
+          setSelectedRecentPlant(null);
+        }}
         locale={locale}
         isOnline={isOnline}
         initialMode={scanMode}
+        initialPlantSelection={
+          selectedRecentPlant
+            ? {
+                result: selectedRecentPlant.result,
+                thumbnailUrl: selectedRecentPlant.thumbnailUrl,
+              }
+            : null
+        }
         onAskBotanist={(query) => {
           closeAllSubviews();
           setIsScanOpen(false);
+          setSelectedRecentPlant(null);
           setBotanistInitialQuery(query);
           setActiveTab('ai_expert');
         }}
