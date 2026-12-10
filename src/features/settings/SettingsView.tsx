@@ -13,13 +13,26 @@ import {
   Lock,
   Bell,
   Clock,
+  Snowflake,
+  RotateCcw,
 } from 'lucide-react';
 import { runGoldenEvaluation, type GoldenRunResult } from '@verdescan/eval';
 import { PHASE_1_GATES } from '@verdescan/shared';
 import { db } from '../../lib/db';
 import type { Locale } from '@verdescan/shared';
 import { AgronomyReminderModal } from '../../components/AgronomyReminderModal';
-import { getAgronomyReminderConfig, type AgronomyReminderConfig } from '../../lib/notification-scheduler';
+import {
+  getAgronomyReminderConfig,
+  getNotificationPermissionStatus,
+  requestReminderNotificationPermission,
+  type AgronomyReminderConfig,
+} from '../../lib/notification-scheduler';
+import {
+  loadWeatherAlertPrefs,
+  saveWeatherAlertPrefs,
+  resetWeatherAlertPrefs,
+  type WeatherAlertPrefs,
+} from '../../lib/weatherAlertPrefs';
 import { triggerHaptic } from '../../lib/haptics';
 
 export interface SettingsViewProps {
@@ -35,9 +48,28 @@ export function SettingsView({ locale, setLocale, onClose }: SettingsViewProps) 
   const [exportComplete, setExportComplete] = useState(false);
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
   const [reminderConfig, setReminderConfig] = useState<AgronomyReminderConfig>(getAgronomyReminderConfig());
+  const [alertPrefs, setAlertPrefs] = useState<WeatherAlertPrefs>(() => loadWeatherAlertPrefs());
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermissionStatus()
+  );
 
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const handleUpdateAlertPrefs = (updates: Partial<WeatherAlertPrefs>) => {
+    const updated = saveWeatherAlertPrefs(updates);
+    setAlertPrefs(updated);
+  };
+
+  const handleEnableWeatherPush = async () => {
+    triggerHaptic('tap');
+    const granted = await requestReminderNotificationPermission();
+    setNotifPermission(getNotificationPermissionStatus());
+    if (granted) {
+      handleUpdateAlertPrefs({ proactiveAlertsEnabled: true });
+      setStatusMessage('Proactive frost & storm browser notifications enabled.');
+    }
+  };
 
   const handleRunEvaluation = () => {
     const outcome = runGoldenEvaluation();
@@ -320,6 +352,134 @@ export function SettingsView({ locale, setLocale, onClose }: SettingsViewProps) 
             >
               <Clock className="w-4 h-4" /> Configure Reminder & Test Notification
             </button>
+          </div>
+        </div>
+
+        {/* Custom Frost & Extreme Weather Alert Thresholds */}
+        <div className="bg-white rounded-2xl border border-[#E5E5DC] p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-[#E5E5DC] pb-3 gap-2">
+            <div className="flex items-center space-x-2">
+              <Snowflake className="w-5 h-5 text-[#1D4ED8]" />
+              <h2 className="font-extrabold text-sm text-[#1B1B1B]">
+                Frost &amp; Extreme Weather Thresholds
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setAlertPrefs(resetWeatherAlertPrefs());
+              }}
+              className="text-[11px] font-bold text-[#5A6B5E] hover:text-[#1B1B1B] flex items-center gap-1 min-h-[32px]"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset
+            </button>
+          </div>
+
+          <div className="space-y-3.5 text-xs">
+            <div>
+              <div className="flex items-center justify-between font-bold text-[#1B1B1B] mb-1">
+                <label htmlFor="frost-threshold-range">Frost &amp; Chill Alert Below</label>
+                <span className="tabular-nums text-[#1D4ED8]">{alertPrefs.frostThresholdC}°C</span>
+              </div>
+              <input
+                id="frost-threshold-range"
+                type="range"
+                min={-2}
+                max={14}
+                step={1}
+                value={alertPrefs.frostThresholdC}
+                onChange={(e) =>
+                  handleUpdateAlertPrefs({ frostThresholdC: Number(e.target.value) })
+                }
+                className="w-full accent-[#1D4ED8] cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between font-bold text-[#1B1B1B] mb-1">
+                <label htmlFor="heat-threshold-range">Extreme Heatwave Alert Above</label>
+                <span className="tabular-nums text-[#C2410C]">{alertPrefs.heatThresholdC}°C</span>
+              </div>
+              <input
+                id="heat-threshold-range"
+                type="range"
+                min={28}
+                max={44}
+                step={1}
+                value={alertPrefs.heatThresholdC}
+                onChange={(e) =>
+                  handleUpdateAlertPrefs({ heatThresholdC: Number(e.target.value) })
+                }
+                className="w-full accent-[#C2410C] cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between font-bold text-[#1B1B1B] mb-1">
+                <label htmlFor="wind-threshold-range">Gale &amp; Trellis Wind Alert Above</label>
+                <span className="tabular-nums text-[#334155]">{alertPrefs.windThresholdKmh} km/h</span>
+              </div>
+              <input
+                id="wind-threshold-range"
+                type="range"
+                min={24}
+                max={75}
+                step={2}
+                value={alertPrefs.windThresholdKmh}
+                onChange={(e) =>
+                  handleUpdateAlertPrefs({ windThresholdKmh: Number(e.target.value) })
+                }
+                className="w-full accent-[#334155] cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="frost-season-note"
+                className="block font-bold text-[#1B1B1B] mb-1"
+              >
+                Local Frost Window (Optional)
+              </label>
+              <input
+                id="frost-season-note"
+                type="text"
+                value={alertPrefs.frostSeasonNote}
+                onChange={(e) =>
+                  handleUpdateAlertPrefs({ frostSeasonNote: e.target.value })
+                }
+                placeholder="e.g. Nov 15 – Mar 20"
+                className="w-full bg-[#FAFAF5] border border-[#E5E5DC] rounded-xl px-3 py-2 text-xs text-[#1B1B1B]"
+              />
+            </div>
+
+            <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5DC]">
+              <label className="flex items-center gap-2 cursor-pointer font-bold text-[#1B1B1B]">
+                <input
+                  type="checkbox"
+                  checked={alertPrefs.proactiveAlertsEnabled}
+                  onChange={(e) =>
+                    handleUpdateAlertPrefs({ proactiveAlertsEnabled: e.target.checked })
+                  }
+                  className="w-4 h-4 accent-[#2D6A4F] rounded"
+                />
+                <span>Proactive Push Alerts</span>
+              </label>
+
+              {notifPermission !== 'granted' && notifPermission !== 'unsupported' ? (
+                <button
+                  type="button"
+                  onClick={() => void handleEnableWeatherPush()}
+                  className="bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-[11px] font-bold px-3 py-2 rounded-xl min-h-[40px] transition-colors"
+                >
+                  Enable Browser Push
+                </button>
+              ) : (
+                <span className="text-[11px] font-semibold text-[#5A6B5E]">
+                  {notifPermission === 'granted' ? 'Browser Push Active' : 'In-App Banner Active'}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>

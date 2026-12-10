@@ -107,7 +107,16 @@ export function classifyWeatherCode(
   code: number,
   windSpeed = 10
 ): { condition: string; sceneMode: WeatherSceneMode } {
-  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) {
+  if (code >= 95) {
+    return { condition: 'Thunderstorm', sceneMode: 'rain' };
+  }
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+    return { condition: 'Snow & Frost', sceneMode: 'cloudy' };
+  }
+  if (code === 56 || code === 57 || code === 66 || code === 67) {
+    return { condition: 'Freezing Rain', sceneMode: 'rain' };
+  }
+  if ((code >= 51 && code <= 65) || (code >= 80 && code <= 82)) {
     return {
       condition: code >= 80 ? 'Rain Showers' : 'Light Rain',
       sceneMode: 'rain',

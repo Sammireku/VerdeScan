@@ -222,7 +222,7 @@ export async function checkAndTriggerScheduledReminder(): Promise<boolean> {
 
   try {
     const plants = await getGardenPlants();
-    cropNames = plants.map((p) => p.name || p.cropId).filter(Boolean);
+    cropNames = plants.map((p) => p.nickname || p.cropId).filter(Boolean);
     const farmLoc = localStorage.getItem('verdescan_farm_location');
     if (farmLoc) location = farmLoc;
 
@@ -286,7 +286,7 @@ export async function triggerTestReminderNotification(): Promise<{ success: bool
   let cropNames: string[] = [];
   try {
     const plants = await getGardenPlants();
-    cropNames = plants.map((p) => p.name || p.cropId).filter(Boolean);
+    cropNames = plants.map((p) => p.nickname || p.cropId).filter(Boolean);
     const farmLoc = localStorage.getItem('verdescan_farm_location');
     if (farmLoc) location = farmLoc;
   } catch {
@@ -335,3 +335,69 @@ export function startReminderScheduler(): () => void {
     window.clearInterval(intervalId);
   };
 }
+
+const STORAGE_LAST_WEATHER_ALERT_KEY = 'verdescan_last_proactive_weather_alert';
+
+export interface ProactiveAlertSummary {
+  signature: string;
+  severity: 'critical' | 'warning' | 'advisory';
+  title: string;
+  description: string;
+  affectedCrops?: string[];
+}
+
+/**
+ * Dispatches a deduplicated browser notification when a critical or warning
+ * localized frost/extreme weather alert becomes active and user consent is granted.
+ */
+export async function checkAndDispatchProactiveWeatherAlert(
+  alert: ProactiveAlertSummary | null | undefined,
+  proactiveAlertsEnabled = true
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !alert || !proactiveAlertsEnabled) {
+    return false;
+  }
+  if (alert.severity === 'advisory') {
+    return false;
+  }
+  if (!isNotificationSupported() || Notification.permission !== 'granted') {
+    return false;
+  }
+
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const dedupeToken = `${todayKey}:${alert.signature}`;
+
+  try {
+    const lastSent = window.localStorage.getItem(STORAGE_LAST_WEATHER_ALERT_KEY);
+    if (lastSent === dedupeToken) {
+      return false;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const cropClause =
+    alert.affectedCrops && alert.affectedCrops.length > 0
+      ? ` Protect: ${alert.affectedCrops.slice(0, 3).join(', ')}.`
+      : '';
+
+  const delivered = await dispatchNativeNotification({
+    title: alert.title,
+    body: `${alert.description}${cropClause}`,
+    tag: `verdescan-weather-${todayKey}-${alert.signature}`,
+    icon: '/assets/aistudio/Gemini_Generated_Image_92mm3692mm3692mm_599f5aac.jpeg',
+    badge: '/assets/aistudio/Gemini_Generated_Image_92mm3692mm3692mm_599f5aac.jpeg',
+    data: { url: '/?tab=home' },
+  });
+
+  if (delivered) {
+    try {
+      window.localStorage.setItem(STORAGE_LAST_WEATHER_ALERT_KEY, dedupeToken);
+    } catch {
+      // ignore
+    }
+  }
+
+  return delivered;
+}
+

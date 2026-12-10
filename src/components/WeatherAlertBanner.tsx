@@ -1,230 +1,377 @@
-// Real-Time Weather Alert Banner for Frost, Extreme Heat, Heavy Rain & Fungal Outbreaks
-import React, { useState, useEffect } from 'react';
+// Localized Frost & Extreme Weather Alert Banner for the Home Dashboard
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   AlertTriangle,
   Snowflake,
   Flame,
   CloudRain,
   Wind,
+  Sun,
   X,
   ChevronRight,
-  ShieldAlert,
+  ChevronDown,
   Bot,
-  Heart,
+  ShieldCheck,
+  CheckCircle2,
+  Sprout,
+  SlidersHorizontal,
 } from 'lucide-react';
+import type { Plant } from '@verdescan/shared';
 import type { WeatherData } from './WeatherWidget';
+import type { FullWeatherReport } from '../lib/weather';
+import {
+  evaluateExtremeWeatherAlert,
+  fromLegacyWeatherData,
+  type WeatherAlertType,
+} from '../lib/weatherAlerts';
+import {
+  loadWeatherAlertPrefs,
+  subscribeWeatherAlertPrefs,
+  type WeatherAlertPrefs,
+} from '../lib/weatherAlertPrefs';
+import { checkAndDispatchProactiveWeatherAlert } from '../lib/notification-scheduler';
+import { useLocale } from '../lib/i18n';
 
 export interface WeatherAlertBannerProps {
-  onOpenBotanist?: () => void;
+  weather?: FullWeatherReport | null;
+  gardenPlants?: Plant[];
+  prefs?: WeatherAlertPrefs;
+  onOpenBotanist?: (prefillPrompt?: string) => void;
   onOpenPlantCare?: () => void;
+  onOpenSettings?: () => void;
 }
 
-interface ActiveAlert {
-  id: string;
-  type: 'frost' | 'heat' | 'rain' | 'fungus' | 'drought';
-  title: string;
-  description: string;
-  severity: 'critical' | 'warning' | 'advisory';
+interface AlertVisualTheme {
   icon: typeof AlertTriangle;
-  actionLabel: string;
-  bgColor: string;
-  borderColor: string;
-  textColor: string;
-  accentColor: string;
+  bgClass: string;
+  borderClass: string;
+  titleClass: string;
+  bodyClass: string;
+  iconBoxClass: string;
+  severityTextClass: string;
+  metricBadgeClass: string;
 }
 
-export function WeatherAlertBanner({ onOpenBotanist, onOpenPlantCare }: WeatherAlertBannerProps) {
-  const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [isDismissed, setIsDismissed] = useState(false);
+const ALERT_THEMES: Record<WeatherAlertType, AlertVisualTheme> = {
+  frost_freeze: {
+    icon: Snowflake,
+    bgClass: 'bg-[#EFF6FF]',
+    borderClass: 'border-[#93C5FD]',
+    titleClass: 'text-[#1E3A8A]',
+    bodyClass: 'text-[#1E40AF]',
+    iconBoxClass: 'bg-[#DBEAFE] text-[#1D4ED8]',
+    severityTextClass: 'text-[#1D4ED8]',
+    metricBadgeClass: 'bg-[#1D4ED8] text-white',
+  },
+  frost_risk: {
+    icon: Snowflake,
+    bgClass: 'bg-[#F0F9FF]',
+    borderClass: 'border-[#7DD3FC]',
+    titleClass: 'text-[#0C4A6E]',
+    bodyClass: 'text-[#075985]',
+    iconBoxClass: 'bg-[#E0F2FE] text-[#0284C7]',
+    severityTextClass: 'text-[#0369A1]',
+    metricBadgeClass: 'bg-[#0369A1] text-white',
+  },
+  heatwave: {
+    icon: Flame,
+    bgClass: 'bg-[#FFFBEB]',
+    borderClass: 'border-[#FCD34D]',
+    titleClass: 'text-[#78350F]',
+    bodyClass: 'text-[#92400E]',
+    iconBoxClass: 'bg-[#FEF3C7] text-[#D97706]',
+    severityTextClass: 'text-[#B45309]',
+    metricBadgeClass: 'bg-[#C2410C] text-white',
+  },
+  high_wind: {
+    icon: Wind,
+    bgClass: 'bg-[#F8FAFC]',
+    borderClass: 'border-[#CBD5E1]',
+    titleClass: 'text-[#0F172A]',
+    bodyClass: 'text-[#334155]',
+    iconBoxClass: 'bg-[#E2E8F0] text-[#334155]',
+    severityTextClass: 'text-[#334155]',
+    metricBadgeClass: 'bg-[#1E293B] text-white',
+  },
+  heavy_rain: {
+    icon: CloudRain,
+    bgClass: 'bg-[#F0FDF4]',
+    borderClass: 'border-[#86EFAC]',
+    titleClass: 'text-[#14532D]',
+    bodyClass: 'text-[#166534]',
+    iconBoxClass: 'bg-[#DCFCE7] text-[#15803D]',
+    severityTextClass: 'text-[#15803D]',
+    metricBadgeClass: 'bg-[#15803D] text-white',
+  },
+  extreme_uv: {
+    icon: Sun,
+    bgClass: 'bg-[#FFF7ED]',
+    borderClass: 'border-[#FDBA74]',
+    titleClass: 'text-[#7C2D12]',
+    bodyClass: 'text-[#9A3412]',
+    iconBoxClass: 'bg-[#FFEDD5] text-[#EA580C]',
+    severityTextClass: 'text-[#C2410C]',
+    metricBadgeClass: 'bg-[#EA580C] text-white',
+  },
+  fungal_risk: {
+    icon: AlertTriangle,
+    bgClass: 'bg-[#FFF1F2]',
+    borderClass: 'border-[#FDA4AF]',
+    titleClass: 'text-[#881337]',
+    bodyClass: 'text-[#9F1239]',
+    iconBoxClass: 'bg-[#FFE4E6] text-[#E11D48]',
+    severityTextClass: 'text-[#BE123C]',
+    metricBadgeClass: 'bg-[#BE123C] text-white',
+  },
+  drought: {
+    icon: Wind,
+    bgClass: 'bg-[#FEFCE8]',
+    borderClass: 'border-[#FDE047]',
+    titleClass: 'text-[#713F12]',
+    bodyClass: 'text-[#854D0E]',
+    iconBoxClass: 'bg-[#FEF9C3] text-[#CA8A04]',
+    severityTextClass: 'text-[#A16207]',
+    metricBadgeClass: 'bg-[#A16207] text-white',
+  },
+};
+
+function readStoredWeatherReport(): FullWeatherReport | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const fullRaw = localStorage.getItem('verdescan_full_weather');
+    if (fullRaw) {
+      const parsed = JSON.parse(fullRaw) as FullWeatherReport;
+      if (parsed && typeof parsed.temperature === 'number') {
+        return parsed;
+      }
+    }
+    const legacyRaw = localStorage.getItem('verdescan_cached_weather');
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as WeatherData;
+      if (legacy && typeof legacy.temperature === 'number') {
+        return fromLegacyWeatherData(legacy);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+export function WeatherAlertBanner({
+  weather: weatherProp,
+  gardenPlants,
+  prefs: prefsProp,
+  onOpenBotanist,
+  onOpenPlantCare,
+  onOpenSettings,
+}: WeatherAlertBannerProps) {
+  const { locale } = useLocale();
+  const [storedWeather, setStoredWeather] = useState<FullWeatherReport | null>(() =>
+    weatherProp ? null : readStoredWeatherReport()
+  );
+  const [storedPrefs, setStoredPrefs] = useState<WeatherAlertPrefs>(() =>
+    prefsProp ?? loadWeatherAlertPrefs()
+  );
+  const [dismissedSignature, setDismissedSignature] = useState<string | null>(null);
+  const [stepsExpanded, setStepsExpanded] = useState(false);
 
   useEffect(() => {
-    const checkWeather = () => {
-      try {
-        const stored = localStorage.getItem('verdescan_cached_weather');
-        if (stored) {
-          setWeather(JSON.parse(stored));
-        }
-      } catch {
-        // ignore
-      }
+    if (weatherProp) return;
+    const syncStored = () => {
+      setStoredWeather(readStoredWeatherReport());
     };
-
-    checkWeather();
-    const interval = setInterval(checkWeather, 4000);
+    syncStored();
+    const interval = setInterval(syncStored, 4000);
     return () => clearInterval(interval);
-  }, []);
+  }, [weatherProp]);
 
-  if (!weather || isDismissed) return null;
+  useEffect(() => {
+    if (prefsProp) return;
+    setStoredPrefs(loadWeatherAlertPrefs());
+    return subscribeWeatherAlertPrefs(() => {
+      setStoredPrefs(loadWeatherAlertPrefs());
+    });
+  }, [prefsProp]);
 
-  const temp = weather.temperature;
-  const humidity = weather.humidity;
-  const condition = weather.condition.toLowerCase();
-  const city = weather.city.split(',')[0];
+  const effectiveWeather = weatherProp ?? storedWeather;
+  const activePrefs = prefsProp ?? storedPrefs;
 
-  // Evaluate extreme agro-climatic conditions
-  let alert: ActiveAlert | null = null;
+  const alert = useMemo(
+    () =>
+      evaluateExtremeWeatherAlert(effectiveWeather, locale, {
+        prefs: activePrefs,
+        gardenPlants,
+      }),
+    [effectiveWeather, locale, activePrefs, gardenPlants]
+  );
 
-  // 1. Frost & Cold Shock Risk (< 13°C)
-  if (temp <= 13) {
-    alert = {
-      id: 'frost-alert',
-      type: 'frost',
-      title: `Frost & Cold Shock Warning (${temp}°C in ${city})`,
-      description:
-        'Cold snap alert! Chilling injury risk for sensitive nightshades (Tomatoes, Peppers). Move potted crops indoors or cover beds with frost cloth or dry mulch to prevent cellular collapse.',
-      severity: 'critical',
-      icon: Snowflake,
-      actionLabel: 'Cold Protection Advice',
-      bgColor: 'bg-[#EFF6FF]',
-      borderColor: 'border-[#60A5FA]',
-      textColor: 'text-[#1E40AF]',
-      accentColor: 'text-[#2563EB]',
-    };
-  }
-  // 2. Extreme Heat Stress (>= 32°C)
-  else if (temp >= 32) {
-    alert = {
-      id: 'heat-alert',
-      type: 'heat',
-      title: `Severe Heat Stress Warning (${temp}°C in ${city})`,
-      description:
-        'Extreme thermal threshold! High transpiration causes rapid blossom drop and foliar scorch. Irrigate deeply before 8:00 AM at ground level and top-dress soil with 2 inches of mulch.',
-      severity: 'critical',
-      icon: Flame,
-      actionLabel: 'Heat Protection Protocol',
-      bgColor: 'bg-[#FFFBEB]',
-      borderColor: 'border-[#F59E0B]',
-      textColor: 'text-[#92400E]',
-      accentColor: 'text-[#D97706]',
-    };
-  }
-  // 3. Heavy Rain / Torrential Downpour
-  else if (condition.includes('rain') || condition.includes('downpour') || condition.includes('shower')) {
-    alert = {
-      id: 'rain-alert',
-      type: 'rain',
-      title: `Torrential Rain & Runoff Alert (${city})`,
-      description:
-        'Wet canopy and soil saturation alert! Heavy rain splashes fungal spores (Early Blight) from soil onto leaves. Unblock drainage canals and avoid foliar spraying until dry.',
-      severity: 'warning',
-      icon: CloudRain,
-      actionLabel: 'Fungal Splash Sanitation',
-      bgColor: 'bg-[#F0FDF4]',
-      borderColor: 'border-[#4ADE80]',
-      textColor: 'text-[#166534]',
-      accentColor: 'text-[#15803D]',
-    };
-  }
-  // 4. Extreme High Humidity (> 78% with warm temp >= 25°C -> High Fungal Pressure)
-  else if (humidity >= 78 && temp >= 25) {
-    alert = {
-      id: 'fungus-alert',
-      type: 'fungus',
-      title: `Extreme Fungal Outbreak Risk (${humidity}% Humidity in ${city})`,
-      description:
-        'High atmospheric humidity accelerates Powdery Mildew and Blight spore germination. Prune lower crowded leaves to improve airflow and avoid evening overhead irrigation.',
-      severity: 'warning',
-      icon: AlertTriangle,
-      actionLabel: 'Organic Spray Guide',
-      bgColor: 'bg-[#FFF1F2]',
-      borderColor: 'border-[#FB7185]',
-      textColor: 'text-[#9F1239]',
-      accentColor: 'text-[#E11D48]',
-    };
-  }
-  // 5. Arid Drought (<= 40% humidity)
-  else if (humidity <= 40) {
-    alert = {
-      id: 'drought-alert',
-      type: 'drought',
-      title: `Arid Dry Air & Spider Mite Warning (${humidity}% Humidity)`,
-      description:
-        'Dry ambient microclimate accelerates sap-sucking pest explosions. Inspect leaf undersides for webbing and maintain steady root hydration.',
-      severity: 'advisory',
-      icon: Wind,
-      actionLabel: 'Pest Defense Tips',
-      bgColor: 'bg-[#FFFBEB]',
-      borderColor: 'border-[#FCD34D]',
-      textColor: 'text-[#78350F]',
-      accentColor: 'text-[#B45309]',
-    };
+  // Trigger deduplicated proactive native notification if critical/warning and user consented
+  useEffect(() => {
+    if (!alert) return;
+    void checkAndDispatchProactiveWeatherAlert(alert, activePrefs.proactiveAlertsEnabled);
+  }, [alert, activePrefs.proactiveAlertsEnabled]);
+
+  // Reset expandable panel if the active alert signature changes
+  useEffect(() => {
+    setStepsExpanded(false);
+  }, [alert?.signature]);
+
+  if (!alert || dismissedSignature === alert.signature) {
+    return null;
   }
 
-  if (!alert) return null;
-
-  const IconComponent = alert.icon;
+  const theme = ALERT_THEMES[alert.type];
+  const IconComponent = theme.icon;
 
   return (
-    <div
-      className={`mx-4 mt-2 p-3.5 sm:p-4 rounded-3xl border ${alert.borderColor} ${alert.bgColor} shadow-sm space-y-2.5 transition-all animate-in fade-in slide-in-from-top-2 relative overflow-hidden`}
+    <section
+      role="status"
+      aria-live="polite"
+      aria-label={alert.title}
+      className={`p-4 sm:p-5 rounded-3xl border ${theme.borderClass} ${theme.bgClass} shadow-[0_2px_10px_rgba(25,32,29,0.04)] space-y-3 transition-colors`}
     >
-      {/* Decorative pulse element */}
-      <div className="absolute right-0 top-0 w-24 h-24 opacity-10 pointer-events-none">
-        <IconComponent className="w-full h-full" />
-      </div>
-
-      {/* Header with Icon, Severity Badge & Dismiss Button */}
-      <div className="flex items-start justify-between gap-2 relative z-10">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-white/80 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-2xs">
-            <IconComponent className={`w-4 h-4 ${alert.accentColor}`} />
+      {/* Top Row: Domain Icon + Unboxed Metadata Kicker + Headline + Metric + Dismiss */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${theme.iconBoxClass}`}
+            aria-hidden="true"
+          >
+            <IconComponent className="w-5 h-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded-md ${
-                  alert.severity === 'critical'
-                    ? 'bg-red-500 text-white'
-                    : 'bg-amber-500 text-white'
-                }`}
-              >
-                {alert.severity} Condition
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold">
+              <span className={theme.severityTextClass}>{alert.severityLabel}</span>
+              <span className="text-stone-400" aria-hidden="true">
+                &middot;
               </span>
-              <span className="text-[10px] text-stone-500 font-bold">• Real-time Agro Alert</span>
+              <span className="text-stone-600">{alert.timingLabel}</span>
+              <span className="text-stone-400" aria-hidden="true">
+                &middot;
+              </span>
+              <span className="text-stone-700 truncate max-w-[140px]">
+                {alert.locationShort}
+              </span>
+              {alert.frostSeasonNote && (
+                <>
+                  <span className="text-stone-400" aria-hidden="true">
+                    &middot;
+                  </span>
+                  <span className="text-stone-600 truncate max-w-[140px]">
+                    {alert.frostSeasonNote}
+                  </span>
+                </>
+              )}
             </div>
-            <h3 className={`text-xs sm:text-sm font-extrabold leading-tight mt-0.5 ${alert.textColor}`}>
+
+            <h3
+              className={`text-sm sm:text-base font-extrabold leading-snug mt-0.5 ${theme.titleClass}`}
+            >
               {alert.title}
             </h3>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsDismissed(true)}
-          className="text-stone-400 hover:text-stone-700 p-1 rounded-full touch-target"
-          title="Dismiss alert"
-          aria-label="Dismiss alert"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <span
+            className={`text-xs font-extrabold tabular-nums px-2.5 py-1 rounded-lg whitespace-nowrap ${theme.metricBadgeClass}`}
+          >
+            {alert.metricSummary}
+          </span>
+
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="w-10 h-11 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-800 hover:bg-black/5 transition-colors"
+              title="Alert thresholds"
+              aria-label="Configure frost and weather alert thresholds"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setDismissedSignature(alert.signature)}
+            className="w-11 h-11 -mr-2 -mt-2 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-800 hover:bg-black/5 transition-colors"
+            title={alert.dismissLabel}
+            aria-label={alert.dismissLabel}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      {/* Advisory Message */}
-      <p className={`text-xs leading-relaxed relative z-10 ${alert.textColor} opacity-95`}>
+      {/* Concise Localized Agronomic Summary */}
+      <p className={`text-xs sm:text-[13px] leading-relaxed ${theme.bodyClass}`}>
         {alert.description}
       </p>
 
-      {/* Action Buttons: Consult AI Botanist & View Resource */}
-      <div className="flex items-center gap-2 pt-1 relative z-10">
+      {/* Crop-Specific Sensitivity Callout (My Garden Match) */}
+      {alert.affectedCrops.length > 0 && (
+        <div className={`pt-2 border-t border-black/10 flex items-start gap-2 text-xs ${theme.titleClass}`}>
+          <Sprout className={`w-4 h-4 shrink-0 mt-0.5 ${theme.severityTextClass}`} aria-hidden="true" />
+          <p className="leading-snug">
+            <span className="font-bold">{alert.affectedCropsHeading}:</span>{' '}
+            <span className="font-semibold">{alert.affectedCrops.join(', ')}</span>
+          </p>
+        </div>
+      )}
+
+      {/* Optional Expandable Action Checklist (Hairline Divider, Zero Nested Cards) */}
+      {stepsExpanded && alert.checklist.length > 0 && (
+        <ul className={`pt-2.5 border-t border-black/10 space-y-1.5 text-xs ${theme.titleClass}`}>
+          {alert.checklist.map((step, idx) => (
+            <li key={idx} className="flex items-start gap-2 leading-snug">
+              <CheckCircle2
+                className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${theme.severityTextClass}`}
+                aria-hidden="true"
+              />
+              <span>{step}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Action Strip (Minimum 44px Touch Targets) */}
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <button
           type="button"
-          onClick={onOpenBotanist}
-          className="touch-target bg-[#182635] hover:bg-[#25394B] text-white text-[11px] font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-2xs transition-all active:scale-95"
+          onClick={() => onOpenBotanist?.(alert.askBotanistPrompt)}
+          className="bg-[#182635] hover:bg-[#24384C] text-white text-xs font-bold px-4 py-2 rounded-xl min-h-[44px] flex items-center gap-1.5 shadow-2xs transition-colors active:scale-[0.99] whitespace-nowrap"
         >
-          <Bot className="w-3.5 h-3.5 text-[#78C441]" />
-          <span>Ask AI Botanist</span>
+          <Bot className="w-3.5 h-3.5 text-[#86EFAC]" aria-hidden="true" />
+          <span>{alert.askBotanistLabel}</span>
         </button>
+
+        {onOpenPlantCare && (
+          <button
+            type="button"
+            onClick={onOpenPlantCare}
+            className={`bg-white hover:bg-stone-50 text-xs font-bold px-3.5 py-2 rounded-xl border border-black/10 min-h-[44px] flex items-center gap-1 transition-colors active:scale-[0.99] whitespace-nowrap ${theme.titleClass}`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{alert.careGuideLabel}</span>
+            <ChevronRight className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
+          </button>
+        )}
 
         <button
           type="button"
-          onClick={onOpenPlantCare}
-          className={`touch-target bg-white/90 hover:bg-white text-[11px] font-bold px-3 py-1.5 rounded-xl border border-black/10 flex items-center gap-1 transition-all active:scale-95 ${alert.textColor}`}
+          onClick={() => setStepsExpanded((prev) => !prev)}
+          aria-expanded={stepsExpanded}
+          className={`ml-auto text-xs font-bold px-2.5 py-2 rounded-xl hover:bg-black/5 min-h-[44px] flex items-center gap-1 transition-colors whitespace-nowrap ${theme.severityTextClass}`}
         >
-          <Heart className="w-3.5 h-3.5 text-[#BC4749]" />
-          <span>{alert.actionLabel}</span>
-          <ChevronRight className="w-3 h-3 opacity-60" />
+          <span>{stepsExpanded ? alert.hideStepsLabel : alert.showStepsLabel}</span>
+          <ChevronDown
+            className={`w-3.5 h-3.5 transition-transform ${stepsExpanded ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
         </button>
       </div>
-    </div>
+    </section>
   );
 }

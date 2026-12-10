@@ -38,12 +38,20 @@ import {
   Diamond,
 } from 'lucide-react';
 import { KB_CROPS, KB_PROBLEMS, KB_GUIDES } from '@verdescan/kb';
-import type { SoilSensorReading } from '@verdescan/shared';
+import type { SoilSensorReading, Plant } from '@verdescan/shared';
 import { VirtualGardenHero3D } from './VirtualGardenHero3D';
 import { WeatherAlertBanner } from '../../components/WeatherAlertBanner';
 import { AgronomyTipCard } from '../../components/AgronomyTipCard';
 import { triggerHaptic } from '../../lib/haptics';
 import { useAuth } from '../../lib/auth';
+import { useLocale } from '../../lib/i18n';
+import { getGardenPlants } from '../../lib/garden';
+import { evaluateSprayWindow } from '../../lib/weatherAlerts';
+import {
+  loadWeatherAlertPrefs,
+  subscribeWeatherAlertPrefs,
+  type WeatherAlertPrefs,
+} from '../../lib/weatherAlertPrefs';
 import {
   getRecentIdentifications,
   getRecentIdentificationsSync,
@@ -163,9 +171,12 @@ export function HomeView({
   onOpenDatabase,
 }: HomeViewProps) {
   const { currentUser } = useAuth();
+  const { locale } = useLocale();
 
   // Weather & Location State
   const [weather, setWeather] = useState<FullWeatherReport>(() => loadCachedWeatherReport());
+  const [gardenPlants, setGardenPlants] = useState<Plant[]>([]);
+  const [alertPrefs, setAlertPrefs] = useState<WeatherAlertPrefs>(() => loadWeatherAlertPrefs());
   const [sceneOverride, setSceneOverride] = useState<WeatherSceneMode | null>(null);
   const [isWeatherRefreshing, setIsWeatherRefreshing] = useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
@@ -206,6 +217,26 @@ export function HomeView({
     return () => {
       active = false;
       unsubscribe();
+    };
+  }, []);
+
+  // Load saved garden crops & customizable alert thresholds
+  useEffect(() => {
+    let active = true;
+    const loadGarden = () => {
+      void getGardenPlants().then((plants) => {
+        if (active) setGardenPlants(plants);
+      });
+    };
+    loadGarden();
+    window.addEventListener('verdescan-garden-updated', loadGarden);
+    const unsubscribePrefs = subscribeWeatherAlertPrefs(() => {
+      setAlertPrefs(loadWeatherAlertPrefs());
+    });
+    return () => {
+      active = false;
+      window.removeEventListener('verdescan-garden-updated', loadGarden);
+      unsubscribePrefs();
     };
   }, []);
 
@@ -364,6 +395,7 @@ export function HomeView({
 
   const soilStats = useMemo(() => computeAverageSoilMoisture(sensors), [sensors]);
   const activeSceneMode: WeatherSceneMode = sceneOverride ?? weather.sceneMode;
+  const sprayWindow = useMemo(() => evaluateSprayWindow(weather, locale), [weather, locale]);
   const recommendations = useMemo(
     () => generateFarmRecommendations(weather, soilStats.avgPct),
     [weather, soilStats.avgPct]
@@ -821,6 +853,16 @@ export function HomeView({
           </div>
         )}
 
+        {/* LOCALIZED FROST & EXTREME WEATHER ALERT BANNER */}
+        <WeatherAlertBanner
+          weather={weather}
+          gardenPlants={gardenPlants}
+          prefs={alertPrefs}
+          onOpenBotanist={(prefill) => onOpenBotanist?.(prefill)}
+          onOpenPlantCare={onOpenPlantCare}
+          onOpenSettings={onOpenSettings}
+        />
+
         {/* SECTION 1: TODAY'S CONDITIONS + 2-COLUMN BENTO GRID */}
         <section aria-label="Today's conditions" className="space-y-3">
           <div className="flex items-start justify-between gap-2">
@@ -1040,6 +1082,89 @@ export function HomeView({
                 </div>
               </div>
             </div>
+
+            {/* CARD 8: DEW-POINT & LEAF-WETNESS SPRAY WINDOW */}
+            <div className="col-span-2 bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      sprayWindow.status === 'safe'
+                        ? 'bg-[#E6F4EC] text-[#1B663E]'
+                        : sprayWindow.status === 'caution'
+                        ? 'bg-[#FEF3DC] text-[#D97706]'
+                        : 'bg-[#FEE2E2] text-[#DC2626]'
+                    }`}
+                  >
+                    <Wind className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs text-[#6B675E] font-medium">{sprayWindow.title}</p>
+                    <p className="text-base font-extrabold text-[#19201D] leading-tight truncate">
+                      {sprayWindow.badgeLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${
+                    sprayWindow.status === 'safe'
+                      ? 'bg-[#E6F4EC] text-[#15803D]'
+                      : sprayWindow.status === 'caution'
+                      ? 'bg-[#FEF3DC] text-[#B45309]'
+                      : 'bg-[#FEE2E2] text-[#B91C1C]'
+                  }`}
+                >
+                  {sprayWindow.status === 'safe'
+                    ? 'Safe'
+                    : sprayWindow.status === 'caution'
+                    ? 'Caution'
+                    : 'Hold Spray'}
+                </span>
+              </div>
+
+              <p className="text-xs text-[#5E6D65] leading-relaxed">{sprayWindow.reason}</p>
+
+              <div className="grid grid-cols-3 divide-x divide-[#EFECE4] pt-2 border-t border-[#F1EDE4] text-center">
+                <div className="px-1">
+                  <p className="text-[11px] text-[#736F66]">{sprayWindow.metricsLabels.wind}</p>
+                  <p className="text-xs font-extrabold text-[#19201D] tabular-nums mt-0.5">
+                    {sprayWindow.windKmh} km/h
+                  </p>
+                </div>
+                <div className="px-1">
+                  <p className="text-[11px] text-[#736F66]">{sprayWindow.metricsLabels.dewSpread}</p>
+                  <p className="text-xs font-extrabold text-[#19201D] tabular-nums mt-0.5">
+                    &Delta;{sprayWindow.dewSpreadC}&deg;C
+                  </p>
+                </div>
+                <div className="px-1">
+                  <p className="text-[11px] text-[#736F66]">{sprayWindow.metricsLabels.rainRisk}</p>
+                  <p className="text-xs font-extrabold text-[#19201D] tabular-nums mt-0.5">
+                    {sprayWindow.rainChancePct}%
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+                <span className="text-[#6B675E] font-medium truncate">
+                  {sprayWindow.windowHint}
+                </span>
+                {onOpenCalculator && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      onOpenCalculator();
+                    }}
+                    className="font-bold text-[#1B663E] hover:text-[#145331] whitespace-nowrap shrink-0 flex items-center gap-0.5 min-h-[36px]"
+                  >
+                    <span>Spray mix</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1233,12 +1358,6 @@ export function HomeView({
             })}
           </div>
         </section>
-
-        {/* EXTREME WEATHER ALERT BANNER (IF ACTIVE) */}
-        <WeatherAlertBanner
-          onOpenBotanist={() => onOpenBotanist?.()}
-          onOpenPlantCare={onOpenPlantCare}
-        />
 
         {/* RECENTLY IDENTIFIED SECTION WITH CAMERA THUMBNAILS */}
         <section aria-label="Recently Identified" className="space-y-2.5 pt-1">
