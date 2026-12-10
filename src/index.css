@@ -139,3 +139,33 @@ input[type="submit"] {
 .verdescan-scan-beam {
   animation: verdescanScanSweep 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
+
+@keyframes slideInFromLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInFromRight {
+  0% {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-left {
+  animation: slideInFromLeft 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-slide-right {
+  animation: slideInFromRight 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

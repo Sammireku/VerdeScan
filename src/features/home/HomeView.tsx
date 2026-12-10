@@ -879,8 +879,8 @@ export function HomeView({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            {/* CARD 1: TEMPERATURE */}
-            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px]">
+            {/* CARD 1: TEMPERATURE (Left) */}
+            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-left">
               <div className="flex items-start justify-between gap-2">
                 <div className="w-10 h-10 rounded-xl bg-[#FEF3DC] text-[#D97706] flex items-center justify-center shrink-0">
                   <Sun className="w-5 h-5" />
@@ -910,8 +910,8 @@ export function HomeView({
               </div>
             </div>
 
-            {/* CARD 2: HUMIDITY */}
-            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px]">
+            {/* CARD 2: HUMIDITY (Right) */}
+            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-right">
               <div className="flex items-start justify-between gap-2">
                 <div className="w-10 h-10 rounded-xl bg-[#E7F0FC] text-[#2563EB] flex items-center justify-center shrink-0">
                   <Droplet className="w-5 h-5" />
@@ -935,8 +935,8 @@ export function HomeView({
               </div>
             </div>
 
-            {/* CARD 3: WIND */}
-            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px]">
+            {/* CARD 3: WIND (Left) */}
+            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-left">
               <div className="flex items-start justify-between gap-2">
                 <div className="w-10 h-10 rounded-xl bg-[#E6F4EC] text-[#1B663E] flex items-center justify-center shrink-0">
                   <Wind className="w-5 h-5" />
@@ -963,8 +963,8 @@ export function HomeView({
               </div>
             </div>
 
-            {/* CARD 4: RAIN CHANCE */}
-            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px]">
+            {/* CARD 4: RAIN CHANCE (Right) */}
+            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-right">
               <div className="flex items-start justify-between gap-2">
                 <div className="w-10 h-10 rounded-xl bg-[#E7F0FC] text-[#2563EB] flex items-center justify-center shrink-0">
                   <CloudRain className="w-5 h-5" />
@@ -985,14 +985,14 @@ export function HomeView({
               </div>
             </div>
 
-            {/* CARD 5: SOIL MOISTURE (CLICKABLE FOR SENSOR DETAILS & PLOT IRRIGATION) */}
+            {/* CARD 5: SOIL MOISTURE (Left) */}
             <button
               type="button"
               onClick={() => {
                 triggerHaptic('tap');
                 setIsSoilModalOpen(true);
               }}
-              className="bg-white hover:bg-[#FCFBF8] text-left rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] active:scale-[0.99] transition-all"
+              className="bg-white hover:bg-[#FCFBF8] text-left rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] active:scale-[0.99] transition-all animate-slide-left"
             >
               <div className="flex items-start justify-between gap-2 w-full">
                 <div className="w-10 h-10 rounded-xl bg-[#E6F4EC] text-[#1B663E] flex items-center justify-center shrink-0">
@@ -1017,8 +1017,8 @@ export function HomeView({
               </div>
             </button>
 
-            {/* CARD 6: WATER TANK */}
-            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px]">
+            {/* CARD 6: WATER TANK (Right) */}
+            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-right">
               <div className="flex items-start justify-between gap-2">
                 <div className="w-10 h-10 rounded-xl bg-[#E7F0FC] text-[#2563EB] flex items-center justify-center shrink-0">
                   <Droplets className="w-5 h-5" />

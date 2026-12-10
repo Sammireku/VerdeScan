@@ -7,6 +7,7 @@ import {
   createBarnWoodTexture,
   createContactShadowTexture,
   createDirtTrackTexture,
+  createFogParticleTexture,
   createGoldenWheatTexture,
   createHolsteinTexture,
   createMeadowGrassTextures,
@@ -1405,13 +1406,37 @@ export function VirtualGardenHero3D({
       clouds.push({ group: cGroup, speed: cc.speed });
     }
 
-    // Rain Particle Streaks
-    const rainCount = 300;
+    // Drifting Morning Fog Particle System
+    const fogCount = 75;
+    const fogGeo = track(new THREE.BufferGeometry());
+    const fogPositions = new Float32Array(fogCount * 3);
+    for (let i = 0; i < fogCount; i++) {
+      fogPositions[i * 3] = (Math.random() - 0.5) * 26;
+      fogPositions[i * 3 + 1] = 0.2 + Math.random() * 1.8;
+      fogPositions[i * 3 + 2] = (Math.random() - 0.5) * 18 - 1;
+    }
+    fogGeo.setAttribute('position', new THREE.BufferAttribute(fogPositions, 3));
+    const fogMat = track(
+      new THREE.PointsMaterial({
+        color: '#F0F9FF',
+        map: track(createFogParticleTexture()),
+        size: 2.6,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+      })
+    );
+    const fogPoints = new THREE.Points(fogGeo, fogMat);
+    scene.add(fogPoints);
+
+    // Enhanced Rain Particle Streaks (Brighter & More Visible)
+    const rainCount = 450;
     const rainPositions = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
-      rainPositions[i * 3] = (Math.random() - 0.5) * 22;
-      rainPositions[i * 3 + 1] = Math.random() * 10;
-      rainPositions[i * 3 + 2] = (Math.random() - 0.5) * 16;
+      rainPositions[i * 3] = (Math.random() - 0.5) * 24;
+      rainPositions[i * 3 + 1] = Math.random() * 12;
+      rainPositions[i * 3 + 2] = (Math.random() - 0.5) * 18;
     }
     const rainGeo = track(new THREE.BufferGeometry());
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
@@ -1419,10 +1444,10 @@ export function VirtualGardenHero3D({
       rainGeo,
       track(
         new THREE.PointsMaterial({
-          color: '#E0F2FE',
-          size: 0.11,
+          color: '#FFFFFF',
+          size: 0.24,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.92,
         })
       )
     );
@@ -1690,15 +1715,25 @@ export function VirtualGardenHero3D({
         const rAttr = rainGeo.attributes.position as THREE.BufferAttribute;
         const arr = rAttr.array as Float32Array;
         for (let i = 0; i < rainCount; i++) {
-          arr[i * 3 + 1] -= 11.8 * dt;
-          arr[i * 3] -= 1.2 * dt;
+          arr[i * 3 + 1] -= 13.8 * dt;
+          arr[i * 3] -= 1.6 * dt;
           if (arr[i * 3 + 1] < 0) {
-            arr[i * 3 + 1] = 8.8 + Math.random() * 2;
-            arr[i * 3] = (Math.random() - 0.5) * 22;
+            arr[i * 3 + 1] = 9.8 + Math.random() * 2;
+            arr[i * 3] = (Math.random() - 0.5) * 24;
           }
         }
         rAttr.needsUpdate = true;
       }
+
+      // 10. Drifting Morning Fog Animation
+      const fogAttr = fogGeo.attributes.position as THREE.BufferAttribute;
+      const fogArr = fogAttr.array as Float32Array;
+      for (let i = 0; i < fogCount; i++) {
+        fogArr[i * 3] += (0.12 + effectiveWind * 0.015) * dt;
+        if (fogArr[i * 3] > 14) fogArr[i * 3] = -14;
+      }
+      fogAttr.needsUpdate = true;
+      fogMat.opacity = mode === 'cloudy' || mode === 'rain' ? 0.44 : 0.24;
 
       // 10. Smooth Pointer Camera Parallax
       targetCamPos.set(
