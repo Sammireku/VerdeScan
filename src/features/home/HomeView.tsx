@@ -497,13 +497,15 @@ export function HomeView({
     <div className={isSunlightMode ? 'bg-white' : 'bg-[#F7F4EC]'}>
       {/* TOP ANIMATED THREE.JS VIRTUAL GARDEN HERO */}
       <section className="relative w-full h-[355px] sm:h-[390px] overflow-hidden select-none">
-        <VirtualGardenHero3D
-          weatherMode={activeSceneMode}
-          windSpeedKmh={weather.windSpeed}
-          soilMoistureAvg={soilStats.avgPct}
-          waterTankPct={waterTank.percent}
-          irrigateBoost={irrigateBoost}
-        />
+        <div className="absolute inset-0 z-0">
+          <VirtualGardenHero3D
+            weatherMode={activeSceneMode}
+            windSpeedKmh={weather.windSpeed}
+            soilMoistureAvg={soilStats.avgPct}
+            waterTankPct={waterTank.percent}
+            irrigateBoost={irrigateBoost}
+          />
+        </div>
 
         {/* Subtle legibility gradient along top edge (NO backdrop-blur over WebGL) */}
         <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-white/35 to-transparent pointer-events-none" />
