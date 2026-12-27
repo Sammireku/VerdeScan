@@ -17,6 +17,10 @@ import {
   Box,
   Layers,
   Tag,
+  Bookmark,
+  Clock,
+  ListChecks,
+  Sprout,
 } from 'lucide-react';
 import {
   PLANTING_LESSONS,
@@ -186,15 +190,28 @@ export function PlantingLessonsView({
     const checkedMatSet = new Set(progress.checkedMaterials[activeLesson.id] ?? []);
     const isStepDone = completedSet.has(step.id);
     const doneCount = completedSet.size;
-    const lessonPct = Math.round((doneCount / activeLesson.steps.length) * 100);
     const isLastStep = activeStepIndex === activeLesson.steps.length - 1;
+    const lessonNumber = PLANTING_LESSONS.findIndex((l) => l.id === activeLesson.id) + 1;
+    const totalLessons = PLANTING_LESSONS.length;
+    const minLabel = `${Math.round(activeLesson.totalSeconds / 60)} min`;
+    const stepEyebrow = `STEP ${String(activeStepIndex + 1).padStart(2, '0')} / ${String(
+      activeLesson.steps.length
+    ).padStart(2, '0')}`;
+
+    const handleStepNav = (delta: number) => {
+      const nextIdx = Math.max(
+        0,
+        Math.min(PLANTING_LESSONS.length - 1, lessonNumber - 1 + delta)
+      );
+      handleSelectLesson(PLANTING_LESSONS[nextIdx]);
+    };
 
     return (
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: PB_EASE }}
-        className="px-4 pb-10 pt-3 space-y-4 bg-[#F6F2EA] min-h-full"
+        className="px-3.5 sm:px-4 pb-10 pt-2.5 space-y-3.5 bg-[#F2ECE0] min-h-full"
       >
         {/* Top Navigation Row */}
         <div className="flex items-center justify-between gap-2">
@@ -205,92 +222,14 @@ export function PlantingLessonsView({
               setIsPlayingTour(false);
               setActiveLessonId(null);
             }}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1A3B29] hover:text-[#1B663E] min-h-[44px] pr-2 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#3C3D1F] hover:text-[#5C5F26] min-h-[42px] pr-2 whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>All lessons</span>
           </button>
-          <div className="text-xs text-[#5E6D65] font-medium tabular-nums whitespace-nowrap shrink-0">
-            {doneCount}/{activeLesson.steps.length} done · {activeLesson.duration}
-          </div>
-        </div>
 
-        {/* Horizontal 6-Lesson Switcher Carousel */}
-        <div
-          className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
-          aria-label="Switch lesson"
-        >
-          {PLANTING_LESSONS.map((item) => {
-            const selected = item.id === activeLesson.id;
-            const itemDone = countCompletedSteps(progress, item.id);
-            return (
-              <motion.button
-                key={item.id}
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={() => handleSelectLesson(item)}
-                className={`relative flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 min-h-[42px] transition-colors ${
-                  selected
-                    ? 'bg-[#FBF7EF] text-[#19201D] border-[#C8BEA9] shadow-xs'
-                    : 'bg-[#ECE6DA] text-[#5B594F] border-transparent hover:bg-[#F5F0E6]'
-                }`}
-              >
-                <LessonPlantIcon lessonId={item.id} className="w-6 h-6" />
-                <span>{item.plant}</span>
-                {itemDone === item.steps.length && (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#1B663E]" />
-                )}
-              </motion.button>
-            );
-          })}
-        </div>
-
-        {/* Lesson Header with Animated Progress */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeLesson.id}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.28, ease: PB_EASE }}
-            className="space-y-2"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h1 className="text-xl font-bold text-[#19201D] tracking-tight leading-snug">
-                  {activeLesson.title}
-                </h1>
-                <p className="text-xs text-[#5B594F] mt-0.5">
-                  {activeLesson.level} · {activeLesson.steps.length} interactive steps
-                </p>
-              </div>
-              <span
-                className="text-xs font-semibold px-2.5 py-1 rounded-lg shrink-0"
-                style={{
-                  backgroundColor: activeLesson.tintBg,
-                  color: activeLesson.accentHex,
-                }}
-              >
-                {lessonPct}%
-              </span>
-            </div>
-
-            <div className="w-full h-1.5 bg-[#E2DACB] rounded-full overflow-hidden">
-              <motion.div
-                className="h-full bg-[#1B663E] rounded-full"
-                initial={false}
-                animate={{ width: `${lessonPct}%` }}
-                transition={{ duration: 0.45, ease: PB_EASE }}
-              />
-            </div>
-          </motion.div>
-        </AnimatePresence>
-
-        {/* Interactive 3D Potting Bench Stage Card */}
-        <div className="bg-[#FBF7EF] rounded-2xl border border-[#E2D9C8] p-3.5 space-y-3 shadow-xs">
-          {/* Stage Toolbar: 3D Bench | Diagram + Labels + Tour Play */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="inline-flex items-center p-0.5 bg-[#ECE5D7] rounded-lg">
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex items-center p-0.5 bg-[#E6DFCE] rounded-full">
               {(['3d', 'diagram'] as StageMode[]).map((mode) => {
                 const active = stageMode === mode;
                 return (
@@ -301,101 +240,108 @@ export function PlantingLessonsView({
                       triggerHaptic('tap');
                       setStageMode(mode);
                     }}
-                    className={`relative px-2.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 min-h-[32px] transition-colors ${
-                      active ? 'text-[#19201D]' : 'text-[#625D52] hover:text-[#19201D]'
+                    className={`relative px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 min-h-[30px] transition-colors ${
+                      active ? 'text-[#2F3219]' : 'text-[#6A6454] hover:text-[#2F3219]'
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="lesson-stage-mode-pill"
                         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 bg-[#FBF7EF] rounded-md shadow-xs"
+                        className="absolute inset-0 bg-[#FBF8F1] rounded-full shadow-xs"
                       />
                     )}
                     <span className="relative z-10 inline-flex items-center gap-1">
-                      {mode === '3d' ? (
-                        <>
-                          <Box className="w-3.5 h-3.5" />
-                          <span>3D Bench</span>
-                        </>
-                      ) : (
-                        <>
-                          <Layers className="w-3.5 h-3.5" />
-                          <span>Diagram</span>
-                        </>
-                      )}
+                      {mode === '3d' ? <Box className="w-3 h-3" /> : <Layers className="w-3 h-3" />}
+                      <span>{mode === '3d' ? '3D' : '2D'}</span>
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setShowLabels((v) => !v);
-                }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border min-h-[34px] transition-colors ${
-                  showLabels
-                    ? 'bg-[#E6F4EC] text-[#145331] border-[#BCDDC9]'
-                    : 'bg-[#F2EDE4] text-[#5B594F] border-[#DFD6C6]'
-                }`}
-              >
-                <Tag className="w-3 h-3" />
-                <span>Labels</span>
-              </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setShowLabels((v) => !v);
+              }}
+              aria-label="Toggle callout labels"
+              className={`inline-flex items-center justify-center w-8 h-8 rounded-full border transition-colors ${
+                showLabels
+                  ? 'bg-[#5C5F26] text-white border-[#5C5F26]'
+                  : 'bg-[#FBF8F1] text-[#5B594F] border-[#DFD6C6]'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5" />
+            </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setIsPlayingTour((p) => !p);
-                }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold min-h-[34px] transition-colors ${
-                  isPlayingTour
-                    ? 'bg-[#5C5F26] text-white'
-                    : 'bg-[#1A3B29] text-white hover:bg-[#143021]'
-                }`}
-              >
-                {isPlayingTour ? (
-                  <>
-                    <Pause className="w-3 h-3" />
-                    <span>Pause</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3 h-3" />
-                    <span>Tour</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setIsPlayingTour((p) => !p);
+              }}
+              className={`inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold transition-colors ${
+                isPlayingTour ? 'bg-[#C96D2E] text-white' : 'bg-[#5C5F26] text-white hover:bg-[#4B4E1E]'
+              }`}
+            >
+              {isPlayingTour ? (
+                <>
+                  <Pause className="w-3 h-3" />
+                  <span>Pause</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3" />
+                  <span>Tour</span>
+                </>
+              )}
+            </button>
           </div>
+        </div>
 
-          {/* 3D Bench / Diagram Viewport */}
-          <div className="relative">
-            {stageMode === '3d' ? (
-              <PottingBench3DStage
-                lessonId={activeLesson.id}
-                stepIndex={activeStepIndex}
-                hotspots={step.hotspots}
-                showLabels={showLabels}
-              />
-            ) : (
+        {/* HERO 3D STAGE CARD (with in-stage title overlay matching screenshots!) */}
+        <div className="bg-[#FBF8F1] rounded-[24px] border border-[#E2D9C8] p-2 shadow-sm">
+          {stageMode === '3d' ? (
+            <PottingBench3DStage
+              lessonId={activeLesson.id}
+              stepIndex={activeStepIndex}
+              hotspots={step.hotspots}
+              showLabels={showLabels}
+              stepNumberLabel={stepEyebrow}
+              stepTitle={step.title}
+              stepShort={step.short}
+              isTricky={Boolean(step.tricky)}
+            />
+          ) : (
+            <div className="space-y-2.5 p-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#5C5947]">
+                    {stepEyebrow}
+                  </p>
+                  <h2 className="text-xl font-bold text-[#343818]">{step.title}</h2>
+                </div>
+                {step.tricky && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-[#F6E1BF] border border-[#E3BE85] text-[#9A4E15]">
+                    <AlertTriangle className="w-2.5 h-2.5" />
+                    <span>Tricky step</span>
+                  </span>
+                )}
+              </div>
               <PottingCutawayDiagram
                 lessonId={activeLesson.id}
                 stepIndex={activeStepIndex}
                 showLabels={showLabels}
               />
-            )}
-          </div>
+            </div>
+          )}
 
-          {/* Interactive Step Progress Scrubber Strip */}
-          <div className="space-y-1.5">
+          {/* Subtle tour scrubber line directly below canvas */}
+          <div className="px-2 pt-2 pb-1">
             <div
-              className="grid gap-1"
+              className="grid gap-1.5"
               style={{ gridTemplateColumns: `repeat(${activeLesson.steps.length}, minmax(0, 1fr))` }}
               role="tablist"
               aria-label="Lesson steps"
@@ -406,9 +352,7 @@ export function PlantingLessonsView({
                 const fill =
                   active && isPlayingTour
                     ? `${Math.round(tourProgress * 100)}%`
-                    : done
-                    ? '100%'
-                    : active
+                    : done || active
                     ? '100%'
                     : '0%';
                 return (
@@ -423,138 +367,148 @@ export function PlantingLessonsView({
                       setIsPlayingTour(false);
                       setActiveStepIndex(idx);
                     }}
-                    className="group py-2 flex flex-col items-center gap-1 focus:outline-none"
+                    className="py-1 focus:outline-none"
                   >
-                    <div className="w-full h-1.5 rounded-full bg-[#E3DACB] overflow-hidden">
+                    <div className="w-full h-1.5 rounded-full bg-[#E6DFCE] overflow-hidden">
                       <div
-                        className={`h-full transition-colors ${
-                          active
-                            ? 'bg-[#1B663E]'
-                            : done
-                            ? 'bg-[#6D9D7D]'
-                            : 'bg-transparent'
+                        className={`h-full rounded-full transition-colors ${
+                          active ? 'bg-[#C96D2E]' : done ? 'bg-[#5C5F26]' : 'bg-transparent'
                         }`}
                         style={{ width: fill }}
                       />
                     </div>
-                    <span
-                      className={`text-[10.5px] font-semibold tabular-nums transition-colors ${
-                        active
-                          ? 'text-[#1B663E]'
-                          : done
-                          ? 'text-[#4D7759]'
-                          : 'text-[#847D6E] group-hover:text-[#19201D]'
-                      }`}
-                    >
-                      {idx + 1}
-                    </span>
                   </button>
                 );
               })}
             </div>
           </div>
+        </div>
 
-          {/* Animated Step Header & Copy */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${activeLesson.id}-${step.id}`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.28, ease: PB_EASE }}
-              className="space-y-2 pt-1 border-t border-[#EAE2D3]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-[#625D52] font-medium tabular-nums">
-                  Step {activeStepIndex + 1} of {activeLesson.steps.length} · {step.seconds}s
-                  {step.tricky ? ' · Key tricky step' : ''}
-                </p>
+        {/* OLIVE HORIZONTAL LESSON CAROUSEL CARD (directly below stage, matching screenshots!) */}
+        <div className="bg-[#FBF8F1] rounded-[20px] border border-[#E2D9C8] p-2 flex items-center gap-1.5 shadow-xs">
+          <button
+            type="button"
+            disabled={lessonNumber <= 1}
+            onClick={() => handleStepNav(-1)}
+            aria-label="Previous lesson"
+            className="w-8 h-12 rounded-xl border border-[#E5DEC9] bg-white flex items-center justify-center text-[#4F4B3D] disabled:opacity-35 shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div
+            className="flex items-center gap-2 overflow-x-auto flex-1 py-0.5 scroll-smooth"
+            aria-label="All lessons"
+          >
+            {PLANTING_LESSONS.map((item, idx) => {
+              const selected = item.id === activeLesson.id;
+              const itemDone = countCompletedSteps(progress, item.id);
+              const num = String(idx + 1).padStart(2, '0');
+              return (
                 <motion.button
+                  key={item.id}
                   type="button"
-                  whileTap={{ scale: 0.94 }}
-                  onClick={() => handleToggleStep(activeLesson.id, step.id)}
-                  className={`inline-flex items-center gap-1.5 text-xs font-semibold min-h-[34px] px-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                    isStepDone
-                      ? 'text-[#1B663E] bg-[#E6F4EC]'
-                      : 'text-[#5B594F] hover:text-[#19201D] bg-[#EFE9DC]'
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => handleSelectLesson(item)}
+                  className={`relative flex items-center gap-2.5 p-1.5 pr-3 rounded-[16px] border text-left shrink-0 min-w-[190px] transition-colors ${
+                    selected
+                      ? 'bg-[#5C5F26] text-white border-[#4F521F]'
+                      : 'bg-[#FBF8F1] text-[#333524] border-[#E4DDCE] hover:bg-[#F3EEE2]'
                   }`}
                 >
-                  {isStepDone ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Done</span>
-                    </>
-                  ) : (
-                    <>
-                      <Circle className="w-3.5 h-3.5" />
-                      <span>Mark done</span>
-                    </>
-                  )}
-                </motion.button>
-              </div>
-
-              <h2 className="text-lg font-bold text-[#19201D] leading-snug">{step.title}</h2>
-              <p className="text-sm font-semibold text-[#1A3B29] leading-relaxed">{step.short}</p>
-              <p className="text-sm text-[#4F4B41] leading-relaxed">{step.detail}</p>
-
-              {step.tricky && (
-                <div className="rounded-xl bg-[#FDF5E4] border border-[#E9D19E] px-3.5 py-2.5 flex items-start gap-2.5 mt-2">
-                  <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
-                  <p className="text-xs text-[#78350F] leading-relaxed">
-                    <span className="font-semibold">Common sticking point:</span> {activeLesson.tricky}
-                  </p>
-                </div>
-              )}
-
-              {/* Checkpoints */}
-              {step.hotspots.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2">
-                  {step.hotspots.map((hs, idx) => (
-                    <div
-                      key={`${step.id}-hs-${idx}`}
-                      className={`flex items-start gap-2 text-xs leading-snug py-1.5 px-2.5 rounded-lg border ${
-                        hs.tone === 'good'
-                          ? 'bg-[#EDF7F1] text-[#145331] border-[#CBE5D6]'
-                          : hs.tone === 'warn'
-                          ? 'bg-[#FDF1F0] text-[#991B1B] border-[#F0CFCB]'
-                          : 'bg-[#F2EDE3] text-[#454239] border-[#E3DBCB]'
+                  <div
+                    className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: item.tintBg }}
+                  >
+                    <LessonPlantIcon lessonId={item.id} className="w-10 h-10" />
+                  </div>
+                  <div className="min-w-0 flex-1 pr-3">
+                    <p
+                      className={`text-[10.5px] font-bold tabular-nums leading-none ${
+                        selected ? 'text-[#E5E6C9]' : 'text-[#75705F]'
                       }`}
                     >
-                      {hs.tone === 'good' ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      ) : hs.tone === 'warn' ? (
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      ) : (
-                        <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      )}
-                      <span>{hs.label}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
+                      {num}
+                    </p>
+                    <p className="text-[12.5px] font-bold truncate mt-0.5 leading-snug">
+                      {item.title}
+                    </p>
+                    <p
+                      className={`text-[10.5px] tabular-nums leading-none mt-0.5 ${
+                        selected ? 'text-[#DFE0C4]' : 'text-[#7A7566]'
+                      }`}
+                    >
+                      {item.duration} · {item.steps.length} steps
+                    </p>
+                  </div>
 
-          {/* Step Prev / Next Footer */}
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EAE2D3]">
+                  {itemDone === item.steps.length && (
+                    <span
+                      className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${
+                        selected ? 'bg-white text-[#5C5F26]' : 'bg-[#5C5F26] text-white'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                    </span>
+                  )}
+                  {selected && (
+                    <span className="absolute bottom-1.5 right-1.5 w-4 h-4 rounded-full bg-white text-[#5C5F26] flex items-center justify-center">
+                      <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+                    </span>
+                  )}
+                </motion.button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            disabled={lessonNumber >= totalLessons}
+            onClick={() => handleStepNav(1)}
+            aria-label="Next lesson"
+            className="w-8 h-12 rounded-xl border border-[#E5DEC9] bg-white flex items-center justify-center text-[#4F4B3D] disabled:opacity-35 shrink-0"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* CURRENT LESSON PANEL (matching right-hand card in Screenshot 1!) */}
+        <div className="bg-[#FBF8F1] rounded-[24px] border border-[#E2D9C8] p-4 space-y-3.5 shadow-xs">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-[0.06em] uppercase text-[#5E6130]">
+              <span>Current Lesson</span>
+              <span className="tabular-nums text-[#5B5949]">
+                {String(lessonNumber).padStart(2, '0')} / {String(totalLessons).padStart(2, '0')}
+              </span>
+            </div>
+
+            <h1 className="text-[22px] font-bold text-[#2F3218] tracking-tight leading-tight">
+              {activeLesson.title}
+            </h1>
+            <p className="text-[13px] text-[#4A473A] leading-relaxed">{activeLesson.summary}</p>
+
+            {/* Clean inline metadata chips */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
+                <Sprout className="w-3 h-3 text-[#5C5F26]" />
+                <span>{activeLesson.level}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
+                <Clock className="w-3 h-3 text-[#5C5F26]" />
+                <span>{minLabel}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
+                <ListChecks className="w-3 h-3 text-[#5C5F26]" />
+                <span>{activeLesson.steps.length} steps</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Warm Terracotta Primary Action Row: Next Step -> + Bookmark */}
+          <div className="flex items-center gap-2 pt-0.5">
             <motion.button
               type="button"
-              whileTap={{ scale: 0.96 }}
-              disabled={activeStepIndex === 0}
-              onClick={() => {
-                triggerHaptic('tap');
-                setIsPlayingTour(false);
-                setActiveStepIndex((i) => Math.max(0, i - 1));
-              }}
-              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#DDD4C4] bg-white text-[#19201D] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#F7F3EB] min-h-[44px] whitespace-nowrap shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Previous</span>
-            </motion.button>
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.96 }}
+              whileTap={{ scale: 0.97 }}
               onClick={() => {
                 setIsPlayingTour(false);
                 handleToggleStep(activeLesson.id, step.id, true);
@@ -562,26 +516,37 @@ export function PlantingLessonsView({
                   setActiveStepIndex((i) => Math.min(activeLesson.steps.length - 1, i + 1));
                 }
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#1B663E] hover:bg-[#145331] text-white min-h-[44px] whitespace-nowrap shrink-0 transition-colors"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-sm font-bold bg-[#C96D2E] hover:bg-[#B45E23] text-white min-h-[48px] shadow-sm transition-colors"
             >
-              <span>{isLastStep ? 'Complete lesson' : 'Complete & next'}</span>
+              <span>{isLastStep ? 'Complete Lesson' : 'Next Step'}</span>
               <ChevronRight className="w-4 h-4" />
             </motion.button>
-          </div>
-        </div>
 
-        {/* Tabbed Detail Panel: Steps | Materials | Tips */}
-        <div className="bg-[#FBF7EF] rounded-2xl border border-[#E2D9C8] overflow-hidden">
-          <div className="grid grid-cols-3 border-b border-[#E5DDD0] px-2 pt-1.5" role="tablist">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              onClick={() => {
+                triggerHaptic('tap');
+                handleToggleStep(activeLesson.id, step.id);
+              }}
+              aria-label={isStepDone ? 'Mark step incomplete' : 'Bookmark and mark step done'}
+              className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 transition-colors ${
+                isStepDone
+                  ? 'bg-[#5C5F26] border-[#5C5F26] text-white'
+                  : 'bg-[#F5F0E5] border-[#E2D9C8] text-[#454334] hover:bg-white'
+              }`}
+            >
+              <Bookmark className={`w-4 h-4 ${isStepDone ? 'fill-current' : ''}`} />
+            </motion.button>
+          </div>
+
+          {/* Pill-style Steps | Tips | Materials Tab Switcher */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#ECE5D7]" role="tablist">
             {(
               [
-                { id: 'steps', label: 'Steps', meta: `${doneCount}/${activeLesson.steps.length}` },
-                {
-                  id: 'materials',
-                  label: 'Materials',
-                  meta: `${checkedMatSet.size}/${activeLesson.materials.length}`,
-                },
+                { id: 'steps', label: 'Steps', meta: `${activeLesson.steps.length}` },
                 { id: 'tips', label: 'Tips', meta: `${activeLesson.tips.length}` },
+                { id: 'materials', label: 'Materials', meta: `${activeLesson.materials.length}` },
               ] as const
             ).map((t) => {
               const active = detailTab === t.id;
@@ -595,21 +560,27 @@ export function PlantingLessonsView({
                     triggerHaptic('tap');
                     setDetailTab(t.id);
                   }}
-                  className={`relative pb-2.5 pt-2 text-xs font-semibold transition-colors ${
-                    active ? 'text-[#19201D]' : 'text-[#6A6457] hover:text-[#19201D]'
+                  className={`relative py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    active ? 'text-[#2F3218]' : 'text-[#676253] hover:text-[#2F3218]'
                   }`}
                 >
-                  <span>
-                    {t.label}{' '}
-                    <span className="font-normal text-[#878072] tabular-nums">{t.meta}</span>
-                  </span>
                   {active && (
                     <motion.span
-                      layoutId="lesson-detail-tab-underline"
+                      layoutId="lesson-detail-tab-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full bg-[#1B663E]"
+                      className="absolute inset-0 bg-[#FBF8F1] rounded-xl shadow-xs"
                     />
                   )}
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    <span>{t.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                        active ? 'bg-[#5C5F26] text-white' : 'bg-[#DDD5C4] text-[#5B5647]'
+                      }`}
+                    >
+                      {t.meta}
+                    </span>
+                  </span>
                 </button>
               );
             })}

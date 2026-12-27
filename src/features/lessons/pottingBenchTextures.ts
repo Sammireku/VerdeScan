@@ -337,3 +337,169 @@ export function createBenchShadowTexture(): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+export function createWoodBoardTexture(maxAniso = 4): THREE.CanvasTexture {
+  const rand = seededRand(519);
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#CFA16D';
+    ctx.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 90; i++) {
+      const y = rand() * size;
+      const a = 0.08 + rand() * 0.14;
+      ctx.strokeStyle = rand() > 0.45 ? `rgba(148, 102, 54, ${a})` : `rgba(244, 219, 182, ${a})`;
+      ctx.lineWidth = 0.9 + rand() * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(
+        size * 0.35,
+        y + (rand() - 0.5) * 10,
+        size * 0.65,
+        y - (rand() - 0.5) * 10,
+        size,
+        y
+      );
+      ctx.stroke();
+    }
+
+    // Scattered potting soil crumbs & white perlite specks resting on the board
+    for (let i = 0; i < 190; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const pick = rand();
+      ctx.fillStyle =
+        pick > 0.86
+          ? 'rgba(245, 240, 228, 0.85)'
+          : pick > 0.45
+          ? 'rgba(72, 46, 26, 0.75)'
+          : 'rgba(104, 68, 40, 0.55)';
+      ctx.beginPath();
+      ctx.arc(x, y, 0.8 + rand() * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createSeedPacketTexture(
+  plantLabel = 'Tomato',
+  maxAniso = 4
+): THREE.CanvasTexture {
+  const w = 256;
+  const h = 340;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Warm cream cardstock background
+    ctx.fillStyle = '#EDE4CE';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle paper edge border
+    ctx.strokeStyle = 'rgba(160, 142, 112, 0.45)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+
+    // Label title
+    ctx.fillStyle = '#3C372B';
+    ctx.font = 'bold 34px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(plantLabel, w / 2, 66);
+
+    // Small botanical vine illustration
+    ctx.strokeStyle = '#5B803C';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5, 118);
+    ctx.quadraticCurveTo(w * 0.34, 152, w * 0.32, 198);
+    ctx.moveTo(w * 0.5, 118);
+    ctx.quadraticCurveTo(w * 0.66, 152, w * 0.68, 198);
+    ctx.moveTo(w * 0.5, 118);
+    ctx.lineTo(w * 0.5, 224);
+    ctx.stroke();
+
+    // Soft green leaves
+    ctx.fillStyle = '#6A9744';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.38, 148, 22, 10, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(w * 0.62, 148, 22, 10, 0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Three glossy red tomatoes / berries
+    const fruitColor = plantLabel === 'Lavender' ? '#6F5BA8' : plantLabel === 'Succulent' ? '#4C937B' : '#D6452E';
+    const shadeColor = plantLabel === 'Lavender' ? '#56438C' : plantLabel === 'Succulent' ? '#367460' : '#B13220';
+    const fruits: [number, number, number][] = [
+      [w * 0.34, 212, 34],
+      [w * 0.66, 212, 32],
+      [w * 0.5, 240, 38],
+    ];
+    fruits.forEach(([fx, fy, r]) => {
+      const grad = ctx.createRadialGradient(fx - r * 0.3, fy - r * 0.3, r * 0.12, fx, fy, r);
+      grad.addColorStop(0, '#F0755E');
+      grad.addColorStop(0.55, fruitColor);
+      grad.addColorStop(1, shadeColor);
+      ctx.fillStyle = plantLabel === 'Tomato' || plantLabel === 'Strawberry' ? grad : fruitColor;
+      ctx.beginPath();
+      ctx.arc(fx, fy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Specular highlight dot
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(fx - r * 0.32, fy - r * 0.28, r * 0.18, r * 0.11, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Little bottom divider note
+    ctx.fillStyle = '#756C58';
+    ctx.font = '600 14px system-ui, sans-serif';
+    ctx.fillText('VERDESCAN SEEDS', w / 2, 308);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createLinenMatTexture(maxAniso = 4): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#DFCDB0';
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(155, 134, 102, 0.22)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < size; i += 4) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(size, i);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
