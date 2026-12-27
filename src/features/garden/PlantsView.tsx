@@ -17,6 +17,8 @@ import {
   Sprout,
   Grid,
   BookOpen,
+  GraduationCap,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   getGardenPlants,
@@ -32,10 +34,17 @@ import {
 import type { Plant } from '@verdescan/shared';
 
 import { PlantDetailView } from './PlantDetailView';
+import {
+  TOTAL_LESSON_STEPS,
+  loadLessonProgress,
+  countCompletedSteps,
+} from '../../lib/planting-lessons';
 
 export interface PlantsViewProps {
   onOpenScan?: () => void;
   onOpenDatabase?: () => void;
+  onOpenLessons?: () => void;
+  onOpenSimulator?: () => void;
 }
 
 interface PlantReminder {
@@ -243,8 +252,16 @@ const ENVIRONMENT_OPTIONS = [
   'Indoor / Windowsill',
 ];
 
-export function PlantsView({ onOpenScan, onOpenDatabase }: PlantsViewProps) {
+export function PlantsView({
+  onOpenScan,
+  onOpenDatabase,
+  onOpenLessons,
+  onOpenSimulator,
+}: PlantsViewProps) {
   const [activeTab, setActiveTab] = useState<'plants' | 'plots' | 'reminder'>('plants');
+  const [lessonDoneCount, setLessonDoneCount] = useState<number>(() =>
+    countCompletedSteps(loadLessonProgress())
+  );
   const [plants, setPlants] = useState<Plant[]>([]);
   const [plots, setPlots] = useState<GardenPlot[]>([]);
   const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
@@ -301,6 +318,7 @@ export function PlantsView({ onOpenScan, onOpenDatabase }: PlantsViewProps) {
 
   useEffect(() => {
     loadData();
+    setLessonDoneCount(countCompletedSteps(loadLessonProgress()));
     const unsubscribe = subscribeGarden(() => {
       loadData();
     });
@@ -447,6 +465,61 @@ export function PlantsView({ onOpenScan, onOpenDatabase }: PlantsViewProps) {
           <span className="bg-[#78C441] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl shrink-0">
             Browse &rarr;
           </span>
+        </div>
+      )}
+
+      {/* Planting Lessons & Simulate a Garden Cards (directly under Plant Identification Database) */}
+      {(onOpenLessons || onOpenSimulator) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {onOpenLessons && (
+            <button
+              type="button"
+              onClick={onOpenLessons}
+              className="bg-white hover:bg-[#FCFBF8] text-left rounded-2xl p-3.5 border border-[#E6EBE4] flex items-center justify-between gap-3 active:scale-[0.99] transition-all min-h-[76px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EDF7F1] text-[#1B663E] flex items-center justify-center shrink-0">
+                  <GraduationCap className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-extrabold text-xs sm:text-sm text-[#19201D] leading-snug">
+                    Planting Lessons
+                  </h3>
+                  <p className="text-[11px] text-[#5E6D65] truncate tabular-nums">
+                    6 tricky plants · {lessonDoneCount}/{TOTAL_LESSON_STEPS} steps done
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-bold text-[#1B663E] shrink-0 whitespace-nowrap">
+                Open &rarr;
+              </span>
+            </button>
+          )}
+
+          {onOpenSimulator && (
+            <button
+              type="button"
+              onClick={onOpenSimulator}
+              className="bg-white hover:bg-[#FCFBF8] text-left rounded-2xl p-3.5 border border-[#E6EBE4] flex items-center justify-between gap-3 active:scale-[0.99] transition-all min-h-[76px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FDF6E7] text-[#B45309] flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-extrabold text-xs sm:text-sm text-[#19201D] leading-snug">
+                    Simulate a Garden
+                  </h3>
+                  <p className="text-[11px] text-[#5E6D65] truncate">
+                    Test pot, soil, depth &amp; watering
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-bold text-[#B45309] shrink-0 whitespace-nowrap">
+                Try &rarr;
+              </span>
+            </button>
+          )}
         </div>
       )}
 

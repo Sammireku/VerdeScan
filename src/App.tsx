@@ -17,6 +17,9 @@ import { FieldReportModal } from './features/reports/FieldReportModal';
 import { SprayDosageCalculator } from './features/calculator/SprayDosageCalculator';
 import { HarvestTrackerModal } from './features/garden/HarvestTrackerModal';
 import { PlantDatabaseView } from './features/database/PlantDatabaseView';
+import { PlantingLessonsView } from './features/lessons/PlantingLessonsView';
+import { GardenSimulatorView } from './features/lessons/GardenSimulatorView';
+import type { LessonId } from './lib/planting-lessons';
 import { ScanModal } from './features/diagnose/ScanModal';
 import { PremiumModal } from './components/PremiumModal';
 import { AuthModal } from './components/AuthModal';
@@ -48,6 +51,10 @@ function MainAppShell() {
   const [isFindSeedsOpen, setIsFindSeedsOpen] = useState(false);
   const [isCommunityOpen, setIsCommunityOpen] = useState(false);
   const [isDatabaseOpen, setIsDatabaseOpen] = useState(false);
+  const [isLessonsOpen, setIsLessonsOpen] = useState(false);
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [lessonInitialId, setLessonInitialId] = useState<LessonId | null>(null);
+  const [simulatorInitialPlantId, setSimulatorInitialPlantId] = useState<LessonId>('tomatoes');
 
   // Industry-Grade Agronomy Feature States
   const [isRecoveryOpen, setIsRecoveryOpen] = useState(false);
@@ -125,6 +132,8 @@ function MainAppShell() {
     setIsRadarOpen(false);
     setIsCalculatorOpen(false);
     setIsDatabaseOpen(false);
+    setIsLessonsOpen(false);
+    setIsSimulatorOpen(false);
   };
 
   const handleGoHome = () => {
@@ -211,6 +220,31 @@ function MainAppShell() {
               setActiveTab('ai_expert');
             }}
           />
+        ) : isLessonsOpen ? (
+          /* Planting Lessons Library & Interactive Step Player */
+          <PlantingLessonsView
+            initialLessonId={lessonInitialId}
+            onClose={() => {
+              setIsLessonsOpen(false);
+              setLessonInitialId(null);
+            }}
+            onOpenSimulator={(plantId) => {
+              setSimulatorInitialPlantId(plantId);
+              setIsLessonsOpen(false);
+              setIsSimulatorOpen(true);
+            }}
+          />
+        ) : isSimulatorOpen ? (
+          /* Interactive Garden & Potting Bench Simulator */
+          <GardenSimulatorView
+            initialPlantId={simulatorInitialPlantId}
+            onClose={() => setIsSimulatorOpen(false)}
+            onOpenLesson={(lessonId) => {
+              setLessonInitialId(lessonId);
+              setIsSimulatorOpen(false);
+              setIsLessonsOpen(true);
+            }}
+          />
         ) : (
           /* Primary Tabs */
           <>
@@ -260,6 +294,14 @@ function MainAppShell() {
               <PlantsView
                 onOpenScan={() => handleOpenScan('diagnose')}
                 onOpenDatabase={() => setIsDatabaseOpen(true)}
+                onOpenLessons={() => {
+                  setLessonInitialId(null);
+                  setIsLessonsOpen(true);
+                }}
+                onOpenSimulator={() => {
+                  setSimulatorInitialPlantId('tomatoes');
+                  setIsSimulatorOpen(true);
+                }}
               />
             )}
           </>

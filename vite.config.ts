@@ -284,6 +284,7 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss(), botanistApiPlugin()],
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(import.meta.dirname ?? '.', '.'),
         '@verdescan/shared': path.resolve(import.meta.dirname ?? '.', 'packages/shared/src/index.ts'),
@@ -291,6 +292,19 @@ export default defineConfig(() => {
         '@verdescan/functions': path.resolve(import.meta.dirname ?? '.', 'functions/src/index.ts'),
         '@verdescan/eval': path.resolve(import.meta.dirname ?? '.', 'packages/eval/src/runner.ts'),
       },
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'motion/react',
+        'three',
+        'three/examples/jsm/controls/OrbitControls.js',
+        'three/examples/jsm/environments/RoomEnvironment.js',
+      ],
     },
     server: {
       port: 3000,
