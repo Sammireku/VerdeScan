@@ -12,6 +12,9 @@ import {
   BookOpen,
   Box,
   Layers,
+  Award,
+  Coins,
+  Sprout,
 } from 'lucide-react';
 import {
   PLANTING_LESSONS,
@@ -19,12 +22,34 @@ import {
   type LessonId,
 } from '../../lib/planting-lessons';
 import {
+  BADGE_DEFS,
+  advanceDay,
+  createInitialGameState,
+  fertilizePlot,
+  getLevelInfo,
+  harvestPlot,
+  loadGardenGameState,
+  mulchPlot,
+  plantSeed,
+  prepPlot,
+  saveGardenGameState,
+  transplantPlot,
+  unlockPlot,
+  waterPlot,
+  type ActionOutcome,
+  type BadgeDefinition,
+  type GardenGameState,
+  type MulchId,
+  type OrganicFertilizerId,
+} from '../../lib/garden-game';
+import {
   LessonPlantIcon,
   PottingCutawayDiagram,
   type CutawaySimState,
   type SimHealthStatus,
 } from './PottingCutawayDiagram';
 import { PottingBench3DStage } from './PottingBench3DStage';
+import { GardenBadgesPanel, GardenGameBoard, type FloatingFX } from './GardenGameBoard';
 import { triggerHaptic } from '../../lib/haptics';
 
 export interface GardenSimulatorViewProps {
@@ -34,6 +59,7 @@ export interface GardenSimulatorViewProps {
 }
 
 type StageMode = '3d' | 'diagram';
+type ViewTab = 'game' | 'sandbox' | 'badges';
 const PB_EASE = [0.22, 0.8, 0.24, 1] as const;
 
 interface SimFeedbackItem {
@@ -401,6 +427,17 @@ export function GardenSimulatorView({
   onOpenLesson,
   initialPlantId = 'tomatoes',
 }: GardenSimulatorViewProps) {
+  const [viewTab, setViewTab] = useState<ViewTab>('game');
+  const [gameState, setGameState] = useState<GardenGameState>(() => loadGardenGameState());
+  const [fxList, setFxList] = useState<FloatingFX[]>([]);
+  const [celebration, setCelebration] = useState<{
+    title: string;
+    subtitle: string;
+    badge?: BadgeDefinition;
+  } | null>(null);
+  const fxSeqRef = useRef<number>(1);
+  const celebTimerRef = useRef<number | null>(null);
+
   const [plantId, setPlantId] = useState<LessonId>(initialPlantId);
   const [stageMode, setStageMode] = useState<StageMode>('3d');
   const [setup, setSetup] = useState<Omit<CutawaySimState, 'simulatedDays' | 'healthStatus'>>({
@@ -415,6 +452,58 @@ export function GardenSimulatorView({
   const [simulatedDays, setSimulatedDays] = useState<number>(0);
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    saveGardenGameState(gameState);
+  }, [gameState]);
+
+  useEffect(() => {
+    return () => {
+      if (celebTimerRef.current !== null) window.clearTimeout(celebTimerRef.current);
+    };
+  }, []);
+
+  const pushFx = (plotIndex: number, text: string, tone: FloatingFX['tone']) => {
+    const id = fxSeqRef.current++;
+    setFxList((prev) => [...prev.slice(-8), { id, plotIndex, text, tone }]);
+    window.setTimeout(() => {
+      setFxList((prev) => prev.filter((item) => item.id !== id));
+    }, 900);
+  };
+
+  const applyOutcome = (
+    outcome: ActionOutcome,
+    plotIndex?: number,
+    fxText?: string,
+    fxTone: FloatingFX['tone'] = 'xp'
+  ) => {
+    setGameState(outcome.state);
+    if (plotIndex !== undefined && fxText) {
+      pushFx(plotIndex, fxText, outcome.ok ? fxTone : 'warn');
+    }
+    if (outcome.newBadges.length > 0) {
+      const b = outcome.newBadges[0];
+      triggerHaptic('success');
+      setCelebration({
+        title: `Badge Unlocked: ${b.title}`,
+        subtitle: `${b.description} (+15 bonus coins)`,
+        badge: b,
+      });
+      if (celebTimerRef.current !== null) window.clearTimeout(celebTimerRef.current);
+      celebTimerRef.current = window.setTimeout(() => setCelebration(null), 3800);
+    } else if (outcome.leveledUp) {
+      const info = getLevelInfo(outcome.state.xp);
+      triggerHaptic('success');
+      setCelebration({
+        title: `Level ${outcome.newLevel} Reached!`,
+        subtitle: `You are now a ${info.title}. New crops may be unlocked!`,
+      });
+      if (celebTimerRef.current !== null) window.clearTimeout(celebTimerRef.current);
+      celebTimerRef.current = window.setTimeout(() => setCelebration(null), 3600);
+    }
+  };
+
+  const levelInfo = getLevelInfo(gameState.xp);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -566,14 +655,177 @@ export function GardenSimulatorView({
       {/* Heading */}
       <div className="space-y-1">
         <h1 className="text-2xl font-bold text-[#19201D] tracking-tight leading-tight">
-          Simulate a Garden
+          {viewTab === 'game'
+            ? 'Grow Your Garden'
+            : viewTab === 'badges'
+            ? 'Badges & Progress'
+            : '3D Bench Sandbox'}
         </h1>
         <p className="text-sm text-[#4F4B41] leading-relaxed">
-          Tune pot, medium, depth, mulch, and watering on the live 3D potting bench — then preview
-          30 days of root and canopy growth.
+          {viewTab === 'game'
+            ? 'Plant seeds, water, transplant into the right pot, feed organic fertilizers, harvest crops, and earn badges.'
+            : viewTab === 'badges'
+            ? 'Track your harvests, clean transplants, organic care streaks, and unlocked garden trophies.'
+            : 'Tune pot, medium, depth, mulch, and watering on the live 3D potting bench — then preview 30 days of root and canopy growth.'}
         </p>
       </div>
 
+      {/* Compact Gamified HUD Bar */}
+      <div className="bg-[#FBF8F1] rounded-2xl border border-[#E2D9C8] p-2.5 flex items-center justify-between gap-2.5 shadow-2xs">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-xl bg-[#1A3B29] text-white flex flex-col items-center justify-center shrink-0 leading-none">
+            <span className="text-[8.5px] font-bold uppercase text-[#AEE08B]">LV</span>
+            <span className="text-sm font-bold tabular-nums">{levelInfo.level}</span>
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-[#2F3218]">
+              <span className="truncate">{levelInfo.title}</span>
+              <span className="tabular-nums text-[#676253] shrink-0">{levelInfo.pct}%</span>
+            </div>
+            <div className="w-full h-1.5 bg-[#E6DFCE] rounded-full overflow-hidden">
+              <motion.div
+                className="h-full bg-[#5C5F26] rounded-full"
+                initial={false}
+                animate={{ width: `${levelInfo.pct}%` }}
+                transition={{ duration: 0.35, ease: PB_EASE }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F8EFE0] border border-[#E6D5B4] text-xs font-bold text-[#8E5313] tabular-nums">
+            <Coins className="w-3.5 h-3.5 text-[#C4821A]" />
+            <span>{gameState.coins}</span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('tap');
+              setViewTab('badges');
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EDF5EE] border border-[#CCE0CE] text-xs font-bold text-[#1B663E] tabular-nums"
+            aria-label="View earned badges"
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span>
+              {gameState.unlockedBadgeIds.length}/{BADGE_DEFS.length}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Mode Switcher: Play Garden | 3D Sandbox | Badges */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#E7E0D2]" role="tablist">
+        {(
+          [
+            { id: 'game', label: 'Garden', icon: Sprout },
+            { id: 'sandbox', label: '3D Sandbox', icon: Box },
+            { id: 'badges', label: 'Badges', icon: Award },
+          ] as const
+        ).map((tab) => {
+          const active = viewTab === tab.id;
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                triggerHaptic('tap');
+                setViewTab(tab.id);
+              }}
+              className={`relative py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors min-h-[38px] ${
+                active ? 'text-[#2F3218]' : 'text-[#676253] hover:text-[#2F3218]'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="sim-main-view-tab"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 bg-[#FBF8F1] rounded-xl shadow-xs"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {viewTab === 'game' && (
+        <GardenGameBoard
+          state={gameState}
+          fxList={fxList}
+          onPlant={(idx, cropId) => {
+            const out = plantSeed(gameState, idx, cropId);
+            applyOutcome(out, idx, out.ok ? `+${out.xpDelta} XP` : out.message, 'xp');
+          }}
+          onWater={(idx) => {
+            const out = waterPlot(gameState, idx);
+            applyOutcome(
+              out,
+              idx,
+              out.ok ? 'Watered!' : 'Too wet!',
+              out.ok ? 'water' : 'warn'
+            );
+          }}
+          onTransplant={(idx, choseIdeal) => {
+            const out = transplantPlot(gameState, idx, choseIdeal);
+            applyOutcome(
+              out,
+              idx,
+              choseIdeal ? `Ideal! +${out.xpDelta} XP` : `+${out.xpDelta} XP`,
+              choseIdeal ? 'fert' : 'xp'
+            );
+          }}
+          onFertilize={(idx, fid: OrganicFertilizerId) => {
+            const out = fertilizePlot(gameState, idx, fid);
+            applyOutcome(out, idx, out.ok ? `Fed! +${out.xpDelta} XP` : out.message, 'fert');
+          }}
+          onMulch={(idx, mid: Exclude<MulchId, 'none'>) => {
+            const out = mulchPlot(gameState, idx, mid);
+            applyOutcome(out, idx, out.ok ? `Mulched! +${out.xpDelta} XP` : out.message, 'fert');
+          }}
+          onPrep={(idx) => {
+            const out = prepPlot(gameState, idx);
+            applyOutcome(out, idx, out.ok ? `Prepped! +${out.xpDelta} XP` : out.message, 'xp');
+          }}
+          onHarvest={(idx) => {
+            const out = harvestPlot(gameState, idx);
+            applyOutcome(out, idx, `+${out.coinsDelta}c · +${out.xpDelta} XP`, 'coin');
+          }}
+          onUnlockPlot={(idx) => {
+            const out = unlockPlot(gameState, idx);
+            applyOutcome(out, idx, out.ok ? 'Unlocked!' : out.message, 'coin');
+          }}
+          onAdvanceDay={() => {
+            const out = advanceDay(gameState);
+            applyOutcome(out);
+          }}
+          onOpenLesson={(id) => onOpenLesson(id)}
+        />
+      )}
+
+      {viewTab === 'badges' && (
+        <GardenBadgesPanel
+          state={gameState}
+          onResetGame={() => {
+            triggerHaptic('tap');
+            const fresh = createInitialGameState();
+            setGameState(fresh);
+            saveGardenGameState(fresh);
+            setViewTab('game');
+          }}
+        />
+      )}
+
+      {viewTab === 'sandbox' && (
+        <>
       {/* Plant Selector Carousel */}
       <div
         className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
@@ -898,6 +1150,31 @@ export function GardenSimulatorView({
           </div>
         ))}
       </div>
+        </>
+      )}
+
+      {/* Badge Unlock / Level Up Celebration Banner */}
+      <AnimatePresence>
+        {celebration && (
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="fixed bottom-20 inset-x-4 z-50 max-w-md mx-auto bg-[#1A3B29] text-white rounded-2xl p-3.5 shadow-xl border border-[#2F5B42] flex items-center gap-3"
+            onClick={() => setCelebration(null)}
+            role="status"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#D19E24] flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5 text-white" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold leading-snug">{celebration.title}</p>
+              <p className="text-xs text-stone-200 leading-snug">{celebration.subtitle}</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

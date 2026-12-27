@@ -5,10 +5,10 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   CheckCircle2,
   Circle,
   AlertTriangle,
-  Info,
   Lightbulb,
   BookOpen,
   Play,
@@ -21,6 +21,7 @@ import {
   Clock,
   ListChecks,
   Sprout,
+  X,
 } from 'lucide-react';
 import {
   PLANTING_LESSONS,
@@ -66,7 +67,10 @@ export function PlantingLessonsView({
   const [isPlayingTour, setIsPlayingTour] = useState<boolean>(false);
   const [tourProgress, setTourProgress] = useState<number>(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [activeSheet, setActiveSheet] = useState<'none' | 'details' | 'lessons'>('none');
   const toastTimerRef = useRef<number | null>(null);
+  const dockSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const DOCK_SAFE_PX = 122;
 
   // Respect prefers-reduced-motion as gentle initial default
   useEffect(() => {
@@ -130,11 +134,35 @@ export function PlantingLessonsView({
   const totalCompleted = countCompletedSteps(progress);
   const overallPct = Math.round((totalCompleted / TOTAL_LESSON_STEPS) * 100);
 
+  // Keyboard navigation inside active lesson player (desktop convenience)
+  useEffect(() => {
+    if (!activeLesson) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (activeSheet !== 'none') {
+          setActiveSheet('none');
+        } else {
+          setIsPlayingTour(false);
+          setActiveLessonId(null);
+        }
+      } else if (activeSheet === 'none' && e.key === 'ArrowRight') {
+        setIsPlayingTour(false);
+        setActiveStepIndex((i) => Math.min(activeLesson.steps.length - 1, i + 1));
+      } else if (activeSheet === 'none' && e.key === 'ArrowLeft') {
+        setIsPlayingTour(false);
+        setActiveStepIndex((i) => Math.max(0, i - 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeLesson, activeSheet]);
+
   const handleSelectLesson = (lesson: PlantingLesson) => {
     triggerHaptic('tap');
     setIsPlayingTour(false);
     setTourProgress(0);
     setDetailTab('steps');
+    setActiveSheet('none');
     const done = new Set(progress.completedSteps[lesson.id] ?? []);
     const firstIncomplete = lesson.steps.findIndex((s) => !done.has(s.id));
     setActiveLessonId(lesson.id);
@@ -183,13 +211,14 @@ export function PlantingLessonsView({
     showToast(`Reset progress for ${lesson.plant}`);
   };
 
-  // ==================== LESSON PLAYER ====================
+  // ==================== FULL-SCREEN ONE-HANDED LESSON PLAYER ====================
   if (activeLesson) {
     const step = activeLesson.steps[activeStepIndex] ?? activeLesson.steps[0];
     const completedSet = new Set(progress.completedSteps[activeLesson.id] ?? []);
     const checkedMatSet = new Set(progress.checkedMaterials[activeLesson.id] ?? []);
     const isStepDone = completedSet.has(step.id);
     const doneCount = completedSet.size;
+    const isFirstStep = activeStepIndex === 0;
     const isLastStep = activeStepIndex === activeLesson.steps.length - 1;
     const lessonNumber = PLANTING_LESSONS.findIndex((l) => l.id === activeLesson.id) + 1;
     const totalLessons = PLANTING_LESSONS.length;
@@ -198,38 +227,147 @@ export function PlantingLessonsView({
       activeLesson.steps.length
     ).padStart(2, '0')}`;
 
-    const handleStepNav = (delta: number) => {
-      const nextIdx = Math.max(
-        0,
-        Math.min(PLANTING_LESSONS.length - 1, lessonNumber - 1 + delta)
-      );
-      handleSelectLesson(PLANTING_LESSONS[nextIdx]);
+    const goPrevStep = () => {
+      if (isFirstStep) return;
+      triggerHaptic('tap');
+      setIsPlayingTour(false);
+      setActiveStepIndex((i) => Math.max(0, i - 1));
+    };
+
+    const goNextStep = () => {
+      setIsPlayingTour(false);
+      handleToggleStep(activeLesson.id, step.id, true);
+      if (!isLastStep) {
+        setActiveStepIndex((i) => Math.min(activeLesson.steps.length - 1, i + 1));
+      }
+    };
+
+    const handleDockTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+      const t = e.touches[0];
+      if (!t) return;
+      dockSwipeStartRef.current = { x: t.clientX, y: t.clientY };
+    };
+
+    const handleDockTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+      const start = dockSwipeStartRef.current;
+      dockSwipeStartRef.current = null;
+      const t = e.changedTouches[0];
+      if (!start || !t) return;
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      if (dx < 0 && !isLastStep) {
+        triggerHaptic('tap');
+        setIsPlayingTour(false);
+        setActiveStepIndex((i) => Math.min(activeLesson.steps.length - 1, i + 1));
+      } else if (dx > 0 && !isFirstStep) {
+        triggerHaptic('tap');
+        setIsPlayingTour(false);
+        setActiveStepIndex((i) => Math.max(0, i - 1));
+      }
     };
 
     return (
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: PB_EASE }}
-        className="px-3.5 sm:px-4 pb-10 pt-2.5 space-y-3.5 bg-[#F2ECE0] min-h-full"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.28, ease: PB_EASE }}
+        className="fixed inset-0 z-40 h-[100dvh] w-full overflow-hidden bg-[#EAE4D8] select-none"
       >
-        {/* Top Navigation Row */}
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('tap');
-              setIsPlayingTour(false);
-              setActiveLessonId(null);
-            }}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#3C3D1F] hover:text-[#5C5F26] min-h-[42px] pr-2 whitespace-nowrap shrink-0"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>All lessons</span>
-          </button>
+        {/* FULL-BLEED ANIMATED STAGE LAYER */}
+        <div className="absolute inset-0">
+          {stageMode === '3d' ? (
+            <PottingBench3DStage
+              lessonId={activeLesson.id}
+              stepIndex={activeStepIndex}
+              hotspots={step.hotspots}
+              showLabels={showLabels}
+              stepNumberLabel={stepEyebrow}
+              stepTitle={step.title}
+              stepShort={step.short}
+              isTricky={Boolean(step.tricky)}
+              fullScreen
+              bottomSafePx={DOCK_SAFE_PX}
+            />
+          ) : (
+            <div className="relative w-full h-full flex flex-col justify-center bg-[#EAE4D8] px-4 pt-20 pb-36 overflow-hidden">
+              <div className="pointer-events-none absolute top-0 left-0 right-0 px-4 pt-16 max-w-[88%] sm:max-w-[68%]">
+                <div className="flex items-center gap-2 flex-wrap mb-1">
+                  <span className="text-[10.5px] font-bold tracking-[0.08em] uppercase text-[#5C5947]">
+                    {stepEyebrow}
+                  </span>
+                  {step.tricky && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-[#F6E1BF] border border-[#E3BE85] text-[#9A4E15]">
+                      <AlertTriangle className="w-2.5 h-2.5" />
+                      <span>Tricky step</span>
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-[24px] sm:text-[28px] font-bold text-[#343818] tracking-tight leading-[1.08]">
+                  {step.title}
+                </h2>
+                <p className="mt-1.5 text-[12.5px] text-[#3F3C2F] leading-snug line-clamp-2 max-w-[34ch]">
+                  {step.short}
+                </p>
+              </div>
+              <div className="w-full max-w-md mx-auto mt-14">
+                <PottingCutawayDiagram
+                  lessonId={activeLesson.id}
+                  stepIndex={activeStepIndex}
+                  showLabels={showLabels}
+                />
+              </div>
+            </div>
+          )}
+        </div>
 
-          <div className="flex items-center gap-1.5">
-            <div className="inline-flex items-center p-0.5 bg-[#E6DFCE] rounded-full">
+        {/* SLIM NON-OBSTRUCTING TOP OVERLAY (solid warm linen, NO backdrop-blur over WebGL) */}
+        <header className="pointer-events-none absolute top-0 inset-x-0 z-20 px-3 pt-[max(env(safe-area-inset-top),10px)] flex items-center justify-between gap-2">
+          <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setIsPlayingTour(false);
+                setActiveSheet('none');
+                setActiveLessonId(null);
+              }}
+              aria-label="Back to all lessons"
+              style={{ backgroundColor: 'rgba(251, 248, 241, 0.92)' }}
+              className="w-10 h-10 rounded-full border border-[#DFD6C6] flex items-center justify-center text-[#343818] shadow-xs hover:bg-white transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setActiveSheet((s) => (s === 'lessons' ? 'none' : 'lessons'));
+              }}
+              style={{ backgroundColor: 'rgba(251, 248, 241, 0.92)' }}
+              className="h-10 pl-1.5 pr-3 rounded-full border border-[#DFD6C6] inline-flex items-center gap-2 text-[13px] font-bold text-[#2F3218] shadow-xs hover:bg-white transition-colors min-w-0 max-w-[178px] sm:max-w-[240px]"
+            >
+              <span
+                className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+                style={{ backgroundColor: activeLesson.tintBg }}
+              >
+                <LessonPlantIcon lessonId={activeLesson.id} className="w-5 h-5" />
+              </span>
+              <span className="truncate">{activeLesson.plant}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-[#6A6454] shrink-0 transition-transform ${
+                  activeSheet === 'lessons' ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+            <div
+              style={{ backgroundColor: 'rgba(230, 223, 206, 0.92)' }}
+              className="inline-flex items-center p-0.5 rounded-full border border-[#DCD3C2]"
+            >
               {(['3d', 'diagram'] as StageMode[]).map((mode) => {
                 const active = stageMode === mode;
                 return (
@@ -267,81 +405,33 @@ export function PlantingLessonsView({
                 setShowLabels((v) => !v);
               }}
               aria-label="Toggle callout labels"
-              className={`inline-flex items-center justify-center w-8 h-8 rounded-full border transition-colors ${
+              style={
+                showLabels
+                  ? undefined
+                  : { backgroundColor: 'rgba(251, 248, 241, 0.92)' }
+              }
+              className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-colors ${
                 showLabels
                   ? 'bg-[#5C5F26] text-white border-[#5C5F26]'
-                  : 'bg-[#FBF8F1] text-[#5B594F] border-[#DFD6C6]'
+                  : 'text-[#5B594F] border-[#DFD6C6]'
               }`}
             >
               <Tag className="w-3.5 h-3.5" />
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('tap');
-                setIsPlayingTour((p) => !p);
-              }}
-              className={`inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold transition-colors ${
-                isPlayingTour ? 'bg-[#C96D2E] text-white' : 'bg-[#5C5F26] text-white hover:bg-[#4B4E1E]'
-              }`}
-            >
-              {isPlayingTour ? (
-                <>
-                  <Pause className="w-3 h-3" />
-                  <span>Pause</span>
-                </>
-              ) : (
-                <>
-                  <Play className="w-3 h-3" />
-                  <span>Tour</span>
-                </>
-              )}
-            </button>
           </div>
-        </div>
+        </header>
 
-        {/* HERO 3D STAGE CARD (with in-stage title overlay matching screenshots!) */}
-        <div className="bg-[#FBF8F1] rounded-[24px] border border-[#E2D9C8] p-2 shadow-sm">
-          {stageMode === '3d' ? (
-            <PottingBench3DStage
-              lessonId={activeLesson.id}
-              stepIndex={activeStepIndex}
-              hotspots={step.hotspots}
-              showLabels={showLabels}
-              stepNumberLabel={stepEyebrow}
-              stepTitle={step.title}
-              stepShort={step.short}
-              isTricky={Boolean(step.tricky)}
-            />
-          ) : (
-            <div className="space-y-2.5 p-2">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#5C5947]">
-                    {stepEyebrow}
-                  </p>
-                  <h2 className="text-xl font-bold text-[#343818]">{step.title}</h2>
-                </div>
-                {step.tricky && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-[#F6E1BF] border border-[#E3BE85] text-[#9A4E15]">
-                    <AlertTriangle className="w-2.5 h-2.5" />
-                    <span>Tricky step</span>
-                  </span>
-                )}
-              </div>
-              <PottingCutawayDiagram
-                lessonId={activeLesson.id}
-                stepIndex={activeStepIndex}
-                showLabels={showLabels}
-              />
-            </div>
-          )}
-
-          {/* Subtle tour scrubber line directly below canvas */}
-          <div className="px-2 pt-2 pb-1">
+        {/* ONE-HANDED BOTTOM THUMB-ZONE DOCK (swipe left/right to change steps) */}
+        <div
+          onTouchStart={handleDockTouchStart}
+          onTouchEnd={handleDockTouchEnd}
+          style={{ backgroundColor: 'rgba(251, 248, 241, 0.94)' }}
+          className="absolute bottom-0 inset-x-0 z-20 border-t border-[#E2D9C8] rounded-t-[24px] shadow-[0_-6px_24px_rgba(52,56,24,0.08)] px-3.5 pt-2.5 pb-[max(env(safe-area-inset-bottom),14px)] space-y-2"
+        >
+          {/* Compact Step Scrubber & Swipe Hint Row */}
+          <div className="flex items-center gap-2.5 px-0.5">
             <div
-              className="grid gap-1.5"
+              className="grid gap-1.5 flex-1"
               style={{ gridTemplateColumns: `repeat(${activeLesson.steps.length}, minmax(0, 1fr))` }}
               role="tablist"
               aria-label="Lesson steps"
@@ -367,7 +457,7 @@ export function PlantingLessonsView({
                       setIsPlayingTour(false);
                       setActiveStepIndex(idx);
                     }}
-                    className="py-1 focus:outline-none"
+                    className="py-1.5 focus:outline-none"
                   >
                     <div className="w-full h-1.5 rounded-full bg-[#E6DFCE] overflow-hidden">
                       <div
@@ -381,145 +471,38 @@ export function PlantingLessonsView({
                 );
               })}
             </div>
-          </div>
-        </div>
-
-        {/* OLIVE HORIZONTAL LESSON CAROUSEL CARD (directly below stage, matching screenshots!) */}
-        <div className="bg-[#FBF8F1] rounded-[20px] border border-[#E2D9C8] p-2 flex items-center gap-1.5 shadow-xs">
-          <button
-            type="button"
-            disabled={lessonNumber <= 1}
-            onClick={() => handleStepNav(-1)}
-            aria-label="Previous lesson"
-            className="w-8 h-12 rounded-xl border border-[#E5DEC9] bg-white flex items-center justify-center text-[#4F4B3D] disabled:opacity-35 shrink-0"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          <div
-            className="flex items-center gap-2 overflow-x-auto flex-1 py-0.5 scroll-smooth"
-            aria-label="All lessons"
-          >
-            {PLANTING_LESSONS.map((item, idx) => {
-              const selected = item.id === activeLesson.id;
-              const itemDone = countCompletedSteps(progress, item.id);
-              const num = String(idx + 1).padStart(2, '0');
-              return (
-                <motion.button
-                  key={item.id}
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => handleSelectLesson(item)}
-                  className={`relative flex items-center gap-2.5 p-1.5 pr-3 rounded-[16px] border text-left shrink-0 min-w-[190px] transition-colors ${
-                    selected
-                      ? 'bg-[#5C5F26] text-white border-[#4F521F]'
-                      : 'bg-[#FBF8F1] text-[#333524] border-[#E4DDCE] hover:bg-[#F3EEE2]'
-                  }`}
-                >
-                  <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: item.tintBg }}
-                  >
-                    <LessonPlantIcon lessonId={item.id} className="w-10 h-10" />
-                  </div>
-                  <div className="min-w-0 flex-1 pr-3">
-                    <p
-                      className={`text-[10.5px] font-bold tabular-nums leading-none ${
-                        selected ? 'text-[#E5E6C9]' : 'text-[#75705F]'
-                      }`}
-                    >
-                      {num}
-                    </p>
-                    <p className="text-[12.5px] font-bold truncate mt-0.5 leading-snug">
-                      {item.title}
-                    </p>
-                    <p
-                      className={`text-[10.5px] tabular-nums leading-none mt-0.5 ${
-                        selected ? 'text-[#DFE0C4]' : 'text-[#7A7566]'
-                      }`}
-                    >
-                      {item.duration} · {item.steps.length} steps
-                    </p>
-                  </div>
-
-                  {itemDone === item.steps.length && (
-                    <span
-                      className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${
-                        selected ? 'bg-white text-[#5C5F26]' : 'bg-[#5C5F26] text-white'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-3 h-3" />
-                    </span>
-                  )}
-                  {selected && (
-                    <span className="absolute bottom-1.5 right-1.5 w-4 h-4 rounded-full bg-white text-[#5C5F26] flex items-center justify-center">
-                      <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
-                    </span>
-                  )}
-                </motion.button>
-              );
-            })}
+            <span className="text-[11px] font-bold tabular-nums text-[#5C5947] shrink-0">
+              {activeStepIndex + 1}/{activeLesson.steps.length}
+            </span>
           </div>
 
-          <button
-            type="button"
-            disabled={lessonNumber >= totalLessons}
-            onClick={() => handleStepNav(1)}
-            aria-label="Next lesson"
-            className="w-8 h-12 rounded-xl border border-[#E5DEC9] bg-white flex items-center justify-center text-[#4F4B3D] disabled:opacity-35 shrink-0"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+          {/* Primary Thumb-Arc Action Row (all 48px minimum touch targets) */}
+          <div className="flex items-center gap-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              disabled={isFirstStep}
+              onClick={goPrevStep}
+              aria-label="Previous step"
+              className="w-12 h-12 rounded-2xl border border-[#DFD6C6] bg-white text-[#343818] flex items-center justify-center shrink-0 disabled:opacity-35 shadow-2xs"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </motion.button>
 
-        {/* CURRENT LESSON PANEL (matching right-hand card in Screenshot 1!) */}
-        <div className="bg-[#FBF8F1] rounded-[24px] border border-[#E2D9C8] p-4 space-y-3.5 shadow-xs">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-[0.06em] uppercase text-[#5E6130]">
-              <span>Current Lesson</span>
-              <span className="tabular-nums text-[#5B5949]">
-                {String(lessonNumber).padStart(2, '0')} / {String(totalLessons).padStart(2, '0')}
-              </span>
-            </div>
-
-            <h1 className="text-[22px] font-bold text-[#2F3218] tracking-tight leading-tight">
-              {activeLesson.title}
-            </h1>
-            <p className="text-[13px] text-[#4A473A] leading-relaxed">{activeLesson.summary}</p>
-
-            {/* Clean inline metadata chips */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
-                <Sprout className="w-3 h-3 text-[#5C5F26]" />
-                <span>{activeLesson.level}</span>
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
-                <Clock className="w-3 h-3 text-[#5C5F26]" />
-                <span>{minLabel}</span>
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
-                <ListChecks className="w-3 h-3 text-[#5C5F26]" />
-                <span>{activeLesson.steps.length} steps</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Warm Terracotta Primary Action Row: Next Step -> + Bookmark */}
-          <div className="flex items-center gap-2 pt-0.5">
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
-              onClick={() => {
-                setIsPlayingTour(false);
-                handleToggleStep(activeLesson.id, step.id, true);
-                if (!isLastStep) {
-                  setActiveStepIndex((i) => Math.min(activeLesson.steps.length - 1, i + 1));
-                }
-              }}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-sm font-bold bg-[#C96D2E] hover:bg-[#B45E23] text-white min-h-[48px] shadow-sm transition-colors"
+              onClick={goNextStep}
+              className="flex-1 h-12 rounded-2xl px-4 bg-[#C96D2E] hover:bg-[#B45E23] text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
             >
-              <span>{isLastStep ? 'Complete Lesson' : 'Next Step'}</span>
-              <ChevronRight className="w-4 h-4" />
+              <span className="truncate">
+                {isLastStep ? 'Complete Lesson' : 'Next Step'}
+              </span>
+              {isLastStep ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <ChevronRight className="w-4 h-4 shrink-0" />
+              )}
             </motion.button>
 
             <motion.button
@@ -527,259 +510,484 @@ export function PlantingLessonsView({
               whileTap={{ scale: 0.94 }}
               onClick={() => {
                 triggerHaptic('tap');
-                handleToggleStep(activeLesson.id, step.id);
+                setIsPlayingTour((p) => !p);
               }}
-              aria-label={isStepDone ? 'Mark step incomplete' : 'Bookmark and mark step done'}
-              className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 transition-colors ${
-                isStepDone
+              aria-label={isPlayingTour ? 'Pause auto tour' : 'Play auto tour'}
+              className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 transition-colors shadow-2xs ${
+                isPlayingTour
                   ? 'bg-[#5C5F26] border-[#5C5F26] text-white'
-                  : 'bg-[#F5F0E5] border-[#E2D9C8] text-[#454334] hover:bg-white'
+                  : 'bg-white border-[#DFD6C6] text-[#343818]'
               }`}
             >
-              <Bookmark className={`w-4 h-4 ${isStepDone ? 'fill-current' : ''}`} />
+              {isPlayingTour ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+            </motion.button>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              onClick={() => {
+                triggerHaptic('tap');
+                setActiveSheet((s) => (s === 'details' ? 'none' : 'details'));
+              }}
+              aria-label="Open lesson details, steps, tips and materials"
+              className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 transition-colors shadow-2xs ${
+                activeSheet === 'details'
+                  ? 'bg-[#343818] border-[#343818] text-white'
+                  : 'bg-white border-[#DFD6C6] text-[#343818]'
+              }`}
+            >
+              <ListChecks className="w-5 h-5" />
             </motion.button>
           </div>
+        </div>
 
-          {/* Pill-style Steps | Tips | Materials Tab Switcher */}
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#ECE5D7]" role="tablist">
-            {(
-              [
-                { id: 'steps', label: 'Steps', meta: `${activeLesson.steps.length}` },
-                { id: 'tips', label: 'Tips', meta: `${activeLesson.tips.length}` },
-                { id: 'materials', label: 'Materials', meta: `${activeLesson.materials.length}` },
-              ] as const
-            ).map((t) => {
-              const active = detailTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setDetailTab(t.id);
-                  }}
-                  className={`relative py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    active ? 'text-[#2F3218]' : 'text-[#676253] hover:text-[#2F3218]'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="lesson-detail-tab-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 bg-[#FBF8F1] rounded-xl shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10 inline-flex items-center gap-1.5">
-                    <span>{t.label}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
-                        active ? 'bg-[#5C5F26] text-white' : 'bg-[#DDD5C4] text-[#5B5647]'
-                      }`}
-                    >
-                      {t.meta}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <AnimatePresence mode="wait">
-            {detailTab === 'steps' && (
-              <motion.div
-                key="tab-steps"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.22, ease: PB_EASE }}
-                className="divide-y divide-[#EDE5D7]"
+        {/* EXPANDABLE DETAILS BOTTOM SHEET (Steps | Tips | Materials + Simulator) */}
+        <AnimatePresence>
+          {activeSheet === 'details' && (
+            <>
+              <motion.button
+                key="details-backdrop"
+                type="button"
+                aria-label="Close details"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setActiveSheet('none')}
+                className="fixed inset-0 z-30 bg-black/25"
+              />
+              <motion.section
+                key="details-sheet"
+                role="dialog"
+                aria-label={`${activeLesson.title} details`}
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+                className="fixed bottom-0 inset-x-0 z-40 max-h-[72dvh] bg-[#FBF8F1] rounded-t-[28px] border-t border-[#E2D9C8] shadow-2xl flex flex-col overflow-hidden"
               >
-                {activeLesson.steps.map((st, idx) => {
-                  const active = idx === activeStepIndex;
-                  const done = completedSet.has(st.id);
-                  return (
-                    <button
-                      key={st.id}
+                {/* Grab Handle + Header */}
+                <div className="px-4 pt-2.5 pb-3 border-b border-[#ECE4D5] shrink-0 space-y-2.5">
+                  <div className="w-10 h-1 rounded-full bg-[#D5CBB8] mx-auto" />
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 text-[10.5px] font-bold tracking-[0.06em] uppercase text-[#5E6130]">
+                        <span>Current Lesson</span>
+                        <span className="tabular-nums text-[#6B6657]">
+                          {String(lessonNumber).padStart(2, '0')} / {String(totalLessons).padStart(2, '0')}
+                        </span>
+                      </div>
+                      <h3 className="text-[20px] font-bold text-[#2F3218] leading-tight">
+                        {activeLesson.title}
+                      </h3>
+                      <p className="text-[12.5px] text-[#4A473A] leading-snug line-clamp-2">
+                        {activeLesson.summary}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          handleToggleStep(activeLesson.id, step.id);
+                        }}
+                        aria-label={isStepDone ? 'Mark step incomplete' : 'Mark current step done'}
+                        className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
+                          isStepDone
+                            ? 'bg-[#5C5F26] border-[#5C5F26] text-white'
+                            : 'bg-[#F2ECE0] border-[#DFD6C6] text-[#454334]'
+                        }`}
+                      >
+                        <Bookmark className={`w-4 h-4 ${isStepDone ? 'fill-current' : ''}`} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSheet('none')}
+                        aria-label="Close sheet"
+                        className="w-10 h-10 rounded-full border border-[#DFD6C6] bg-[#F2ECE0] text-[#454334] flex items-center justify-center"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Metadata Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
+                      <Sprout className="w-3 h-3 text-[#5C5F26]" />
+                      <span>{activeLesson.level}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
+                      <Clock className="w-3 h-3 text-[#5C5F26]" />
+                      <span>{minLabel}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1ECE0] border border-[#E5DEC9] text-[11px] font-semibold text-[#3C3A2C]">
+                      <ListChecks className="w-3 h-3 text-[#5C5F26]" />
+                      <span>
+                        {doneCount}/{activeLesson.steps.length} done
+                      </span>
+                    </span>
+                  </div>
+
+                  {/* Pill-style Steps | Tips | Materials Tab Switcher */}
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#ECE5D7]" role="tablist">
+                    {(
+                      [
+                        { id: 'steps', label: 'Steps', meta: `${activeLesson.steps.length}` },
+                        { id: 'tips', label: 'Tips', meta: `${activeLesson.tips.length}` },
+                        { id: 'materials', label: 'Materials', meta: `${activeLesson.materials.length}` },
+                      ] as const
+                    ).map((t) => {
+                      const active = detailTab === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => {
+                            triggerHaptic('tap');
+                            setDetailTab(t.id);
+                          }}
+                          className={`relative py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                            active ? 'text-[#2F3218]' : 'text-[#676253] hover:text-[#2F3218]'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="lesson-detail-tab-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                              className="absolute inset-0 bg-[#FBF8F1] rounded-xl shadow-xs"
+                            />
+                          )}
+                          <span className="relative z-10 inline-flex items-center gap-1.5">
+                            <span>{t.label}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                                active ? 'bg-[#5C5F26] text-white' : 'bg-[#DDD5C4] text-[#5B5647]'
+                              }`}
+                            >
+                              {t.meta}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Scrollable Sheet Body */}
+                <div className="flex-1 overflow-y-auto overscroll-contain">
+                  <AnimatePresence mode="wait">
+                    {detailTab === 'steps' && (
+                      <motion.div
+                        key="tab-steps"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: PB_EASE }}
+                        className="divide-y divide-[#EDE5D7]"
+                      >
+                        {activeLesson.steps.map((st, idx) => {
+                          const active = idx === activeStepIndex;
+                          const done = completedSet.has(st.id);
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tap');
+                                setIsPlayingTour(false);
+                                setActiveStepIndex(idx);
+                                setActiveSheet('none');
+                              }}
+                              className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors min-h-[52px] ${
+                                active ? 'bg-[#F0ECE0]' : 'hover:bg-[#F5F0E6]'
+                              }`}
+                            >
+                              <span
+                                className={`w-6 h-6 rounded-full text-xs font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5 ${
+                                  done
+                                    ? 'bg-[#1B663E] text-white'
+                                    : active
+                                    ? 'bg-[#5C5F26] text-white'
+                                    : 'bg-[#E5DEC9] text-[#5B594F]'
+                                }`}
+                              >
+                                {done ? '✓' : idx + 1}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-semibold text-[#19201D] leading-snug">
+                                  {st.title}
+                                </p>
+                                <p className="text-xs text-[#625D52] mt-0.5 leading-snug">
+                                  {st.short}
+                                </p>
+                              </div>
+                              <span className="text-xs text-[#878072] tabular-nums shrink-0 mt-0.5">
+                                {st.seconds}s
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </motion.div>
+                    )}
+
+                    {detailTab === 'materials' && (
+                      <motion.div
+                        key="tab-materials"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: PB_EASE }}
+                        className="divide-y divide-[#EDE5D7]"
+                      >
+                        {activeLesson.materials.map((mat) => {
+                          const checked = checkedMatSet.has(mat.id);
+                          return (
+                            <button
+                              key={mat.id}
+                              type="button"
+                              onClick={() => handleToggleMaterial(activeLesson.id, mat.id)}
+                              className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#F5F0E6] transition-colors min-h-[48px]"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <motion.span
+                                  initial={false}
+                                  animate={{ scale: checked ? [1, 1.2, 1] : 1 }}
+                                  transition={{ duration: 0.24 }}
+                                  className="shrink-0"
+                                >
+                                  {checked ? (
+                                    <CheckCircle2 className="w-4 h-4 text-[#1B663E]" />
+                                  ) : (
+                                    <Circle className="w-4 h-4 text-[#9B9486]" />
+                                  )}
+                                </motion.span>
+                                <span
+                                  className={`text-sm font-medium ${
+                                    checked ? 'line-through text-[#878072]' : 'text-[#19201D]'
+                                  }`}
+                                >
+                                  {mat.name}
+                                </span>
+                              </div>
+                              {mat.note && (
+                                <span className="text-xs text-[#625D52] shrink-0">{mat.note}</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </motion.div>
+                    )}
+
+                    {detailTab === 'tips' && (
+                      <motion.div
+                        key="tab-tips"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: PB_EASE }}
+                        className="p-3.5 space-y-2.5"
+                      >
+                        {activeLesson.tips.map((tip, idx) => (
+                          <div
+                            key={`${activeLesson.id}-tip-${idx}`}
+                            className="bg-white rounded-xl border border-[#E6DFD0] p-3.5 flex items-start gap-3"
+                          >
+                            <div
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                tip.type === 'mistake'
+                                  ? 'bg-[#FDF1F0] text-[#991B1B]'
+                                  : tip.type === 'why'
+                                  ? 'bg-[#EDF7F1] text-[#1B663E]'
+                                  : 'bg-[#FEF7E6] text-[#B45309]'
+                              }`}
+                            >
+                              {tip.type === 'mistake' ? (
+                                <AlertTriangle className="w-4 h-4" />
+                              ) : tip.type === 'why' ? (
+                                <BookOpen className="w-4 h-4" />
+                              ) : (
+                                <Lightbulb className="w-4 h-4" />
+                              )}
+                            </div>
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-[11px] text-[#6A6457] font-medium">
+                                {tip.type === 'mistake'
+                                  ? 'Mistake to avoid'
+                                  : tip.type === 'why'
+                                  ? 'Why it matters'
+                                  : 'Helpful tip'}
+                              </p>
+                              <p className="text-sm font-bold text-[#19201D]">{tip.title}</p>
+                              <p className="text-xs text-[#4F4B41] leading-relaxed">{tip.text}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Simulator CTA & Reset inside sheet */}
+                  <div className="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),18px)] space-y-2 border-t border-[#ECE4D5] mt-2">
+                    <motion.button
                       type="button"
+                      whileTap={{ scale: 0.985 }}
                       onClick={() => {
                         triggerHaptic('tap');
                         setIsPlayingTour(false);
-                        setActiveStepIndex(idx);
+                        setActiveSheet('none');
+                        onOpenSimulator(activeLesson.id);
                       }}
-                      className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors min-h-[50px] ${
-                        active ? 'bg-[#F0ECE0]' : 'hover:bg-[#F5F0E6]'
-                      }`}
+                      className="w-full bg-[#1A3B29] hover:bg-[#143021] text-white rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 transition-colors min-h-[54px]"
                     >
-                      <span
-                        className={`w-6 h-6 rounded-full text-xs font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5 ${
-                          done
-                            ? 'bg-[#1B663E] text-white'
-                            : active
-                            ? 'bg-[#5C5F26] text-white'
-                            : 'bg-[#E5DEC9] text-[#5B594F]'
+                      <div className="text-left">
+                        <p className="text-sm font-bold leading-snug">
+                          Practice {activeLesson.plant} in 3D Simulator
+                        </p>
+                        <p className="text-xs text-stone-300">
+                          Test soil mix, depth, watering &amp; mulch
+                        </p>
+                      </div>
+                      <Play className="w-4 h-4 text-[#78C441] shrink-0" />
+                    </motion.button>
+
+                    {doneCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleResetLesson(activeLesson)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[#6A6457] hover:text-[#19201D] min-h-[40px]"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reset lesson progress</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </motion.section>
+            </>
+          )}
+        </AnimatePresence>
+
+        {/* LESSON PICKER BOTTOM SHEET (triggered from top-bar pill) */}
+        <AnimatePresence>
+          {activeSheet === 'lessons' && (
+            <>
+              <motion.button
+                key="lessons-backdrop"
+                type="button"
+                aria-label="Close lesson picker"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setActiveSheet('none')}
+                className="fixed inset-0 z-30 bg-black/25"
+              />
+              <motion.section
+                key="lessons-sheet"
+                role="dialog"
+                aria-label="Switch lesson"
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+                className="fixed bottom-0 inset-x-0 z-40 max-h-[70dvh] bg-[#FBF8F1] rounded-t-[28px] border-t border-[#E2D9C8] shadow-2xl flex flex-col overflow-hidden"
+              >
+                <div className="px-4 pt-2.5 pb-3 border-b border-[#ECE4D5] shrink-0 space-y-2">
+                  <div className="w-10 h-1 rounded-full bg-[#D5CBB8] mx-auto" />
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#5E6130]">
+                        All Lessons · {totalLessons}
+                      </p>
+                      <h3 className="text-[18px] font-bold text-[#2F3218]">Switch planting guide</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSheet('none')}
+                      aria-label="Close lesson picker"
+                      className="w-10 h-10 rounded-full border border-[#DFD6C6] bg-[#F2ECE0] text-[#454334] flex items-center justify-center"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto overscroll-contain p-3 pb-[max(env(safe-area-inset-bottom),18px)] space-y-2">
+                  {PLANTING_LESSONS.map((item, idx) => {
+                    const selected = item.id === activeLesson.id;
+                    const itemDone = countCompletedSteps(progress, item.id);
+                    const complete = itemDone === item.steps.length;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectLesson(item)}
+                        className={`w-full flex items-center gap-3 p-2.5 pr-3.5 rounded-2xl border text-left transition-colors min-h-[64px] ${
+                          selected
+                            ? 'bg-[#5C5F26] text-white border-[#4F521F]'
+                            : 'bg-white text-[#2F3218] border-[#E5DEC9] hover:bg-[#F5F0E6]'
                         }`}
                       >
-                        {done ? '✓' : idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-[#19201D] leading-snug">
-                          {st.title}
-                        </p>
-                        <p className="text-xs text-[#625D52] line-clamp-1 mt-0.5">{st.short}</p>
-                      </div>
-                      <span className="text-xs text-[#878072] tabular-nums shrink-0 mt-0.5">
-                        {st.seconds}s
-                      </span>
-                    </button>
-                  );
-                })}
-              </motion.div>
-            )}
-
-            {detailTab === 'materials' && (
-              <motion.div
-                key="tab-materials"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.22, ease: PB_EASE }}
-                className="divide-y divide-[#EDE5D7]"
-              >
-                {activeLesson.materials.map((mat) => {
-                  const checked = checkedMatSet.has(mat.id);
-                  return (
-                    <button
-                      key={mat.id}
-                      type="button"
-                      onClick={() => handleToggleMaterial(activeLesson.id, mat.id)}
-                      className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#F5F0E6] transition-colors min-h-[48px]"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <motion.span
-                          initial={false}
-                          animate={{ scale: checked ? [1, 1.2, 1] : 1 }}
-                          transition={{ duration: 0.24 }}
-                          className="shrink-0"
+                        <div
+                          className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: item.tintBg }}
                         >
-                          {checked ? (
-                            <CheckCircle2 className="w-4 h-4 text-[#1B663E]" />
-                          ) : (
-                            <Circle className="w-4 h-4 text-[#9B9486]" />
-                          )}
-                        </motion.span>
-                        <span
-                          className={`text-sm font-medium ${
-                            checked ? 'line-through text-[#878072]' : 'text-[#19201D]'
-                          }`}
-                        >
-                          {mat.name}
-                        </span>
-                      </div>
-                      {mat.note && (
-                        <span className="text-xs text-[#625D52] shrink-0">{mat.note}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </motion.div>
-            )}
+                          <LessonPlantIcon lessonId={item.id} className="w-9 h-9" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-[10.5px] font-bold tabular-nums ${
+                              selected ? 'text-[#E3E5C5]' : 'text-[#75705F]'
+                            }`}
+                          >
+                            {String(idx + 1).padStart(2, '0')} · {item.level}
+                          </p>
+                          <p className="text-[14.5px] font-bold truncate leading-snug">
+                            {item.title}
+                          </p>
+                          <p
+                            className={`text-[11px] tabular-nums ${
+                              selected ? 'text-[#E3E5C5]' : 'text-[#75705F]'
+                            }`}
+                          >
+                            {itemDone}/{item.steps.length} done · {item.duration}
+                          </p>
+                        </div>
+                        {complete ? (
+                          <CheckCircle2
+                            className={`w-5 h-5 shrink-0 ${
+                              selected ? 'text-white' : 'text-[#1B663E]'
+                            }`}
+                          />
+                        ) : (
+                          <ChevronRight
+                            className={`w-4 h-4 shrink-0 ${
+                              selected ? 'text-[#E3E5C5]' : 'text-[#9B9486]'
+                            }`}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.section>
+            </>
+          )}
+        </AnimatePresence>
 
-            {detailTab === 'tips' && (
-              <motion.div
-                key="tab-tips"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.22, ease: PB_EASE }}
-                className="p-3.5 space-y-2.5"
-              >
-                {activeLesson.tips.map((tip, idx) => (
-                  <div
-                    key={`${activeLesson.id}-tip-${idx}`}
-                    className="bg-white rounded-xl border border-[#E6DFD0] p-3.5 flex items-start gap-3"
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                        tip.type === 'mistake'
-                          ? 'bg-[#FDF1F0] text-[#991B1B]'
-                          : tip.type === 'why'
-                          ? 'bg-[#EDF7F1] text-[#1B663E]'
-                          : 'bg-[#FEF7E6] text-[#B45309]'
-                      }`}
-                    >
-                      {tip.type === 'mistake' ? (
-                        <AlertTriangle className="w-4 h-4" />
-                      ) : tip.type === 'why' ? (
-                        <BookOpen className="w-4 h-4" />
-                      ) : (
-                        <Lightbulb className="w-4 h-4" />
-                      )}
-                    </div>
-                    <div className="space-y-0.5 min-w-0">
-                      <p className="text-[11px] text-[#6A6457] font-medium">
-                        {tip.type === 'mistake'
-                          ? 'Mistake to avoid'
-                          : tip.type === 'why'
-                          ? 'Why it matters'
-                          : 'Helpful tip'}
-                      </p>
-                      <p className="text-sm font-bold text-[#19201D]">{tip.title}</p>
-                      <p className="text-xs text-[#4F4B41] leading-relaxed">{tip.text}</p>
-                    </div>
-                  </div>
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Practice in Simulator CTA */}
-        <motion.button
-          type="button"
-          whileHover={{ y: -1 }}
-          whileTap={{ scale: 0.985 }}
-          onClick={() => {
-            triggerHaptic('tap');
-            setIsPlayingTour(false);
-            onOpenSimulator(activeLesson.id);
-          }}
-          className="w-full bg-[#1A3B29] hover:bg-[#143021] text-white rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 transition-colors min-h-[56px]"
-        >
-          <div className="text-left">
-            <p className="text-sm font-bold leading-snug">
-              Practice {activeLesson.plant} in the 3D Simulator
-            </p>
-            <p className="text-xs text-stone-300">
-              Test soil mix, depth, watering &amp; mulch before planting
-            </p>
-          </div>
-          <Play className="w-4 h-4 text-[#78C441] shrink-0" />
-        </motion.button>
-
-        {doneCount > 0 && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => handleResetLesson(activeLesson)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6A6457] hover:text-[#19201D] min-h-[40px] px-2"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset lesson progress</span>
-            </button>
-          </div>
-        )}
-
-        {/* Toast Notification */}
+        {/* Toast Notification (positioned cleanly above thumb dock) */}
         <AnimatePresence>
           {toastMsg && (
             <motion.div
-              initial={{ opacity: 0, y: 18, scale: 0.95 }}
+              initial={{ opacity: 0, y: 14, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 12, scale: 0.95 }}
-              transition={{ duration: 0.25, ease: PB_EASE }}
-              className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[#1A3B29] text-white text-xs font-semibold shadow-lg whitespace-nowrap"
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={{ duration: 0.22, ease: PB_EASE }}
+              style={{ bottom: `${DOCK_SAFE_PX + 12}px` }}
+              className="fixed left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#1A3B29] text-white text-xs font-semibold shadow-lg whitespace-nowrap"
             >
               {toastMsg}
             </motion.div>

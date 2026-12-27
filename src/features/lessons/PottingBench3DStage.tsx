@@ -45,6 +45,10 @@ export interface PottingBench3DStageProps {
   stepTitle?: string;
   stepShort?: string;
   isTricky?: boolean;
+  /** Fill parent edge-to-edge without border/radius and frame clear of top bar + bottom dock */
+  fullScreen?: boolean;
+  /** Bottom pixel height reserved for an overlaid thumb dock in fullScreen mode */
+  bottomSafePx?: number;
   className?: string;
 }
 
@@ -454,6 +458,8 @@ export function PottingBench3DStage({
   stepTitle,
   stepShort,
   isTricky = false,
+  fullScreen = false,
+  bottomSafePx = 0,
   className = '',
 }: PottingBench3DStageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -464,10 +470,26 @@ export function PottingBench3DStage({
   const [webglFailed, setWebglFailed] = useState(false);
   const [userOrbited, setUserOrbited] = useState(false);
 
-  const propsRef = useRef({ lessonId, stepIndex, sim, hotspots, showLabels });
-  propsRef.current = { lessonId, stepIndex, sim, hotspots, showLabels };
+  const propsRef = useRef({
+    lessonId,
+    stepIndex,
+    sim,
+    hotspots,
+    showLabels,
+    fullScreen,
+    bottomSafePx,
+  });
+  propsRef.current = {
+    lessonId,
+    stepIndex,
+    sim,
+    hotspots,
+    showLabels,
+    fullScreen,
+    bottomSafePx,
+  };
 
-  const activePresetKey = `${lessonId}-${sim ? 'sim' : stepIndex}`;
+  const activePresetKey = `${lessonId}-${sim ? 'sim' : stepIndex}-${fullScreen ? 'fs' : 'card'}`;
   const lastPresetKeyRef = useRef(activePresetKey);
 
   useEffect(() => {
@@ -544,11 +566,43 @@ export function PottingBench3DStage({
     scene.environment = envTarget.texture;
     scene.environmentIntensity = 0.65;
 
+    const computeFramedPreset = (
+      id: LessonId,
+      sIdx: number,
+      isSimMode: boolean,
+      isFull: boolean,
+      aspect: number
+    ): CameraPreset => {
+      const base = getCameraPreset(id, sIdx, isSimMode);
+      if (!isFull && aspect >= 0.82) return base;
+      const distScale =
+        aspect < 0.88
+          ? Math.min(1.62, 0.92 / Math.max(aspect, 0.46))
+          : isFull
+          ? 1.06
+          : 1.0;
+      const targetYShift = isFull ? (aspect < 0.85 ? 0.14 : 0.06) : 0;
+      const dx = base.pos[0] - base.target[0];
+      const dy = base.pos[1] - base.target[1];
+      const dz = base.pos[2] - base.target[2];
+      const ty = base.target[1] + targetYShift;
+      return {
+        target: [base.target[0], ty, base.target[2]],
+        pos: [
+          base.target[0] + dx * distScale,
+          ty + dy * distScale,
+          base.target[2] + dz * distScale,
+        ],
+      };
+    };
+
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
-    const initialPreset = getCameraPreset(
+    const initialPreset = computeFramedPreset(
       propsRef.current.lessonId,
       propsRef.current.stepIndex,
-      Boolean(propsRef.current.sim)
+      Boolean(propsRef.current.sim),
+      propsRef.current.fullScreen,
+      width / Math.max(1, height)
     );
     camera.position.set(...initialPreset.pos);
 
@@ -558,7 +612,7 @@ export function PottingBench3DStage({
     controls.dampingFactor = 0.07;
     controls.enablePan = false;
     controls.minDistance = 2.6;
-    controls.maxDistance = 8.4;
+    controls.maxDistance = 11.5;
     controls.minPolarAngle = 0.28;
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.update();
@@ -1531,11 +1585,13 @@ export function PottingBench3DStage({
         const ax = (_vec.x * 0.5 + 0.5) * cw;
         const ay = (-_vec.y * 0.5 + 0.5) * ch;
 
-        // Place white pill cleanly to left or right of the olive dot
-        const chipW = Math.min(185, cw * 0.44);
+        // Place white pill cleanly to left or right of the olive dot inside safe viewing band
+        const chipW = Math.min(182, cw * 0.44);
+        const topSafe = cur.fullScreen ? Math.min(184, ch * 0.26) : 92;
+        const botSafe = cur.fullScreen ? cur.bottomSafePx + 42 : 52;
         const targetY = Math.max(
-          92,
-          Math.min(ch - 52, ay + (i - (cur.hotspots.length - 1) * 0.5) * 18)
+          topSafe,
+          Math.min(ch - botSafe, ay + (i - (cur.hotspots.length - 1) * 0.5) * 18)
         );
         const targetEdgeX =
           anc.side === 'left'
@@ -1553,14 +1609,15 @@ export function PottingBench3DStage({
         line.style.opacity = '1';
 
         chip.style.opacity = '1';
+        chip.style.maxWidth = `${Math.round(chipW)}px`;
         chip.style.top = `${targetY}px`;
         if (anc.side === 'left') {
-          chip.style.left = `${Math.max(10, Math.min(ax - 22, cw * 0.36) - chipW)}px`;
+          chip.style.left = `${Math.max(10, Math.min(ax - 22, cw * 0.38) - chipW)}px`;
           chip.style.right = 'auto';
           chip.style.transform = 'translateY(-50%)';
         } else {
           chip.style.left = 'auto';
-          chip.style.right = `${Math.max(10, cw - Math.max(ax + 22, cw * 0.64) - chipW)}px`;
+          chip.style.right = `${Math.max(10, cw - Math.max(ax + 22, cw * 0.62) - chipW)}px`;
           chip.style.transform = 'translateY(-50%)';
         }
       }
@@ -1598,11 +1655,12 @@ export function PottingBench3DStage({
         packetMat.needsUpdate = true;
       }
 
-      const presetKey = `${id}-${isSim ? 'sim' : s}`;
+      const curAspect = (container.clientWidth || 320) / Math.max(1, container.clientHeight || 290);
+      const presetKey = `${id}-${isSim ? 'sim' : s}-${cur.fullScreen ? 'fs' : 'card'}-${curAspect < 0.85 ? 'p' : 'l'}`;
       if (presetKey !== lastPresetKeyRef.current || resetReqRef.current !== lastResetToken) {
         lastPresetKeyRef.current = presetKey;
         lastResetToken = resetReqRef.current;
-        const p = getCameraPreset(id, s, isSim);
+        const p = computeFramedPreset(id, s, isSim, cur.fullScreen, curAspect);
         camGoalPos.set(...p.pos);
         camGoalTarget.set(...p.target);
         camTransitionActive = true;
@@ -1899,7 +1957,11 @@ export function PottingBench3DStage({
 
   return (
     <div
-      className={`relative w-full h-[330px] sm:h-[370px] rounded-2xl overflow-hidden border border-[#E2D9C8] bg-[#EAE4D8] select-none ${className}`}
+      className={`relative w-full overflow-hidden bg-[#EAE4D8] select-none ${
+        fullScreen
+          ? 'h-full'
+          : 'h-[330px] sm:h-[370px] rounded-2xl border border-[#E2D9C8]'
+      } ${className}`}
     >
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="w-full h-full" />
@@ -1907,10 +1969,12 @@ export function PottingBench3DStage({
       {/* In-Stage Editorial Title Overlay (matches Potting Bench screenshots!) */}
       {stepTitle && (
         <div
-          className="pointer-events-none absolute top-0 left-0 right-0 px-4 pt-3.5 pb-8 max-w-[74%]"
+          className={`pointer-events-none absolute top-0 left-0 right-0 pb-8 ${
+            fullScreen ? 'px-4 pt-16 max-w-[88%] sm:max-w-[68%]' : 'px-4 pt-3.5 max-w-[74%]'
+          }`}
           style={{
             background:
-              'radial-gradient(ellipse at top left, rgba(234,228,216,0.92) 0%, rgba(234,228,216,0.58) 52%, rgba(234,228,216,0) 85%)',
+              'radial-gradient(ellipse at top left, rgba(234,228,216,0.94) 0%, rgba(234,228,216,0.62) 56%, rgba(234,228,216,0) 88%)',
           }}
         >
           <div className="flex items-center gap-2 flex-wrap mb-1">
@@ -1926,11 +1990,19 @@ export function PottingBench3DStage({
               </span>
             )}
           </div>
-          <h2 className="text-[22px] sm:text-[26px] font-bold text-[#343818] tracking-tight leading-[1.08]">
+          <h2
+            className={`font-bold text-[#343818] tracking-tight leading-[1.08] ${
+              fullScreen ? 'text-[24px] sm:text-[28px]' : 'text-[22px] sm:text-[26px]'
+            }`}
+          >
             {stepTitle}
           </h2>
           {stepShort && (
-            <p className="mt-1.5 text-[12px] text-[#3F3C2F] leading-snug line-clamp-3">
+            <p
+              className={`mt-1.5 text-[#3F3C2F] leading-snug ${
+                fullScreen ? 'text-[12.5px] line-clamp-2 max-w-[34ch]' : 'text-[12px] line-clamp-3'
+              }`}
+            >
               {stepShort}
             </p>
           )}
@@ -1985,13 +2057,16 @@ export function PottingBench3DStage({
         </div>
       )}
 
-      {/* Subtle Bottom Edge Controls */}
-      <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2">
+      {/* Subtle Bottom Edge Controls (automatically lifted above bottom thumb dock in fullScreen) */}
+      <div
+        className="pointer-events-none absolute inset-x-3 flex items-center justify-between gap-2"
+        style={{ bottom: `${fullScreen ? bottomSafePx + 10 : 10}px` }}
+      >
         <div
-          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-medium text-[#5A5447] transition-opacity duration-500 ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-medium text-[#5A5447] transition-opacity duration-500 ${
             userOrbited ? 'opacity-0' : 'opacity-100'
           }`}
-          style={{ backgroundColor: 'rgba(255, 252, 246, 0.88)' }}
+          style={{ backgroundColor: 'rgba(255, 252, 246, 0.90)' }}
         >
           <Move3d className="w-3 h-3" />
           <span>Drag to orbit</span>
@@ -2002,8 +2077,10 @@ export function PottingBench3DStage({
           onClick={() => {
             resetReqRef.current += 1;
           }}
-          className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD4C4] text-[11px] font-semibold text-[#3C382E] hover:bg-[#FFFFFF] transition-colors min-h-[32px]"
-          style={{ backgroundColor: 'rgba(255, 252, 246, 0.92)' }}
+          className={`pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[#DDD4C4] text-[11px] font-semibold text-[#3C382E] hover:bg-[#FFFFFF] transition-all min-h-[34px] shadow-xs ${
+            fullScreen && !userOrbited ? 'opacity-80' : 'opacity-100'
+          }`}
+          style={{ backgroundColor: 'rgba(255, 252, 246, 0.94)' }}
           aria-label="Reset 3D camera view"
         >
           <RotateCcw className="w-3 h-3" />
