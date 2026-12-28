@@ -332,7 +332,7 @@ export function PottingCutawayDiagram({
 
   // Determine active soil/pot visual defaults from either lesson step or sim controls
   const effectiveMedium: CutawaySimState['medium'] = sim
-    ? sim.medium
+    ? sim?.medium
     : lessonId === 'orchids'
     ? 'orchid_bark'
     : lessonId === 'succulents'
@@ -346,7 +346,7 @@ export function PottingCutawayDiagram({
   const mediumColor = getMediumColors(effectiveMedium);
 
   const effectiveSun: CutawaySimState['sunlight'] = sim
-    ? sim.sunlight
+    ? sim?.sunlight
     : lessonId === 'tomatoes' ||
       lessonId === 'lavender' ||
       lessonId === 'strawberries' ||
@@ -374,7 +374,7 @@ export function PottingCutawayDiagram({
       ? '#8FB0B8'
       : '#9A4E31';
 
-  const hasDrainageHole = sim ? sim.potType !== 'no_drainage' : true;
+  const hasDrainageHole = sim ? sim?.potType !== 'no_drainage' : true;
 
   // Wooden bench backdrop shared across all lessons & simulator
   return (
@@ -426,11 +426,11 @@ export function PottingCutawayDiagram({
             : s === 3
             ? 136
             : 122;
-          const depthShift = isSim ? sim.depthOffset * 8 : s >= 3 ? 28 : 4;
+          const depthShift = sim ? (sim?.depthOffset ?? 0) * 8 : s >= 3 ? 28 : 4;
           const rootBaseY = Math.min(182, 148 + depthShift);
-          const stripped = isSim ? sim.prepDone : s >= 2;
-          const showStake = isSim ? simDays > 0 || sim.healthStatus === 'thriving' : s >= 6;
-          const showWater = isSim ? sim.watering === 'base_deep' || sim.watering === 'daily_heavy' : s === 5;
+          const stripped = sim ? sim?.prepDone : s >= 2;
+          const showStake = isSim ? simDays > 0 || sim?.healthStatus === 'thriving' : s >= 6;
+          const showWater = sim ? sim?.watering === 'base_deep' || sim?.watering === 'daily_heavy' : s === 5;
           const growBoost = isSim && simDays >= 15 && health === 'thriving';
 
           return (
@@ -447,7 +447,7 @@ export function PottingCutawayDiagram({
                   <rect x="100" y={soilTopY} width="120" height={192 - soilTopY} fill={mediumColor.base} />
                   {renderSoilTexture(102, soilTopY, 116, 190 - soilTopY, effectiveMedium)}
                   {/* Waterlogged bottom band if no drainage or heavy daily watering */}
-                  {isSim && (sim.potType === 'no_drainage' || sim.watering === 'daily_heavy') && (
+                  {isSim && (sim?.potType === 'no_drainage' || sim?.watering === 'daily_heavy') && (
                     <rect x="100" y="168" width="120" height="24" fill="#2563EB" opacity="0.28" />
                   )}
                 </g>
@@ -457,14 +457,14 @@ export function PottingCutawayDiagram({
               {hasDrainageHole && <rect x="152" y="187" width="16" height="6" rx="2" fill="#5A3623" />}
 
               {/* Mulch if selected in sim */}
-              {isSim && sim.mulch !== 'none' && (
+              {sim && sim?.mulch !== 'none' && (
                 <rect
                   x="104"
                   y={soilTopY - 4}
                   width="112"
                   height="5"
                   rx="2"
-                  fill={sim.mulch === 'straw' ? '#DFC170' : sim.mulch === 'grit' ? '#C7C2B7' : '#765037'}
+                  fill={sim?.mulch === 'straw' ? '#DFC170' : sim?.mulch === 'grit' ? '#C7C2B7' : '#765037'}
                 />
               )}
 
@@ -488,7 +488,7 @@ export function PottingCutawayDiagram({
                     strokeLinecap="round"
                   />
                   {/* New adventitious roots sprouting along buried stem! */}
-                  {((!isSim && s >= 3) || (isSim && sim.depthOffset >= 1 && !hasRot)) && (
+                  {((!isSim && s >= 3) || (sim && sim?.depthOffset >= 1 && !hasRot)) && (
                     <g stroke="#F5EBDC" strokeWidth="1.9" fill="none" strokeLinecap="round">
                       <path d={`M 160 ${soilTopY + 12} Q 148 ${soilTopY + 15} 142 ${soilTopY + 21}`} />
                       <path d={`M 160 ${soilTopY + 18} Q 172 ${soilTopY + 20} 178 ${soilTopY + 27}`} />
@@ -510,14 +510,14 @@ export function PottingCutawayDiagram({
 
                   {/* Lower Leaves (pinched off when stripped, or rotting if buried unstripped) */}
                   {!stripped && (
-                    <g opacity={isSim && sim.depthOffset >= 1 ? 0.65 : 1}>
+                    <g opacity={sim && sim?.depthOffset >= 1 ? 0.65 : 1}>
                       <path
                         d={`M 159 ${rootBaseY - 26} Q 140 ${rootBaseY - 34} 135 ${rootBaseY - 22} Q 146 ${rootBaseY - 18} 159 ${rootBaseY - 24}`}
-                        fill={isSim && sim.depthOffset >= 1 ? '#6A5B2C' : '#588F42'}
+                        fill={sim && sim?.depthOffset >= 1 ? '#6A5B2C' : '#588F42'}
                       />
                       <path
                         d={`M 161 ${rootBaseY - 30} Q 180 ${rootBaseY - 38} 185 ${rootBaseY - 26} Q 174 ${rootBaseY - 22} 161 ${rootBaseY - 28}`}
-                        fill={isSim && sim.depthOffset >= 1 ? '#6A5B2C' : '#4B7F38'}
+                        fill={sim && sim?.depthOffset >= 1 ? '#6A5B2C' : '#4B7F38'}
                       />
                     </g>
                   )}
@@ -572,10 +572,10 @@ export function PottingCutawayDiagram({
         {/* ===================== STRAWBERRIES ===================== */}
         {lessonId === 'strawberries' && (() => {
           const soilTopY = isSim ? 138 : s <= 1 ? 190 : s === 2 ? 156 : 138;
-          const crownOffset = isSim ? sim.depthOffset * 7 : s === 4 ? 0 : 0; // positive = buried deeper, negative = perched high
+          const crownOffset = sim ? (sim?.depthOffset ?? 0) * 7 : s === 4 ? 0 : 0; // positive = buried deeper, negative = perched high
           const crownY = 136 + crownOffset;
-          const showMound = (!isSim && (s === 2 || s === 3)) || (isSim && sim.prepDone);
-          const showStraw = isSim ? sim.mulch === 'straw' : s >= 6;
+          const showMound = (!isSim && (s === 2 || s === 3)) || (sim && sim?.prepDone);
+          const showStraw = sim ? sim?.mulch === 'straw' : s >= 6;
           const showFruit = (!isSim && s >= 6) || (isSim && simDays >= 15 && health === 'thriving');
 
           return (
@@ -602,7 +602,7 @@ export function PottingCutawayDiagram({
                     <rect x="78" y={soilTopY} width="164" height={192 - soilTopY} fill={mediumColor.base} />
                   )}
                   {renderSoilTexture(84, soilTopY + 2, 152, 190 - soilTopY, effectiveMedium)}
-                  {isSim && (sim.potType === 'no_drainage' || sim.watering === 'daily_heavy') && (
+                  {isSim && (sim?.potType === 'no_drainage' || sim?.watering === 'daily_heavy') && (
                     <rect x="78" y="168" width="164" height="24" fill="#2563EB" opacity="0.28" />
                   )}
                 </g>
@@ -620,10 +620,10 @@ export function PottingCutawayDiagram({
                   <line x1="192" y1="137" x2="226" y2="133" />
                 </g>
               )}
-              {isSim && sim.mulch === 'bark' && (
+              {sim && sim?.mulch === 'bark' && (
                 <rect x="88" y="132" width="144" height="7" rx="2" fill="#6D4B34" />
               )}
-              {isSim && sim.mulch === 'grit' && (
+              {sim && sim?.mulch === 'grit' && (
                 <rect x="88" y="133" width="144" height="6" rx="2" fill="#C7C2B7" />
               )}
 
@@ -643,7 +643,7 @@ export function PottingCutawayDiagram({
                   cy={crownY + 2}
                   rx="11"
                   ry="12"
-                  fill={hasRot || (isSim && sim.depthOffset >= 2) ? '#5C3426' : '#8C5B38'}
+                  fill={hasRot || (sim && sim?.depthOffset >= 2) ? '#5C3426' : '#8C5B38'}
                   stroke="#5E3A21"
                   strokeWidth="1.2"
                 />
@@ -680,7 +680,7 @@ export function PottingCutawayDiagram({
                 )}
               </g>
 
-              {((!isSim && s === 5) || (isSim && (sim.watering === 'base_deep' || sim.watering === 'daily_heavy'))) &&
+              {((!isSim && s === 5) || (isSim && (sim?.watering === 'base_deep' || sim?.watering === 'daily_heavy'))) &&
                 renderWaterDroplets(160, 118, 192, hasDrainageHole)}
             </g>
           );
@@ -688,13 +688,13 @@ export function PottingCutawayDiagram({
 
         {/* ===================== AVOCADO ===================== */}
         {lessonId === 'avocado' && (() => {
-          const inPot = isSim ? sim.potType !== 'glass_jar' : s >= 6;
-          const upsideDown = isSim && sim.depthOffset < -1;
-          const submerged = isSim && sim.depthOffset > 2;
+          const inPot = sim ? sim?.potType !== 'glass_jar' : s >= 6;
+          const upsideDown = sim && sim?.depthOffset < -1;
+          const submerged = sim && sim?.depthOffset > 2;
           const hasToothpicks = !inPot && (isSim ? true : s >= 2);
           const hasRoot = isSim ? !upsideDown && !submerged : s >= 4;
           const hasShoot = isSim ? !upsideDown && !submerged && simDays >= 8 : s >= 4;
-          const isCutBack = isSim ? sim.prepDone : s >= 5;
+          const isCutBack = sim ? sim?.prepDone : s >= 5;
 
           return inPot ? (
             <g>
@@ -802,10 +802,10 @@ export function PottingCutawayDiagram({
 
         {/* ===================== ORCHIDS ===================== */}
         {lessonId === 'orchids' && (() => {
-          const isWateredGreen = isSim ? sim.watering === 'weekly_soak' || sim.watering === 'daily_heavy' : s === 6;
-          const inSoil = isSim && (sim.medium === 'potting_mix' || sim.medium === 'garden_soil');
+          const isWateredGreen = sim ? sim?.watering === 'weekly_soak' || sim?.watering === 'daily_heavy' : s === 6;
+          const inSoil = isSim && (sim?.medium === 'potting_mix' || sim?.medium === 'garden_soil');
           const rootColor = hasRot || (inSoil && simDays >= 10) ? '#6B4834' : isWateredGreen ? '#6FA663' : '#C3CCC5';
-          const buryAirRoots = isSim && sim.depthOffset > 1;
+          const buryAirRoots = sim && sim?.depthOffset > 1;
           const showFlowers = !isSim ? s === 0 : health === 'thriving' && simDays >= 15;
 
           return (
@@ -874,8 +874,8 @@ export function PottingCutawayDiagram({
 
         {/* ===================== SUCCULENTS ===================== */}
         {lessonId === 'succulents' && (() => {
-          const isBuried = isSim && sim.depthOffset > 1;
-          const isCallused = isSim ? sim.prepDone : s >= 2;
+          const isBuried = sim && sim?.depthOffset > 1;
+          const isCallused = sim ? sim?.prepDone : s >= 2;
           const showRoots = (!isSim && s >= 5) || (isSim && isCallused && !isBuried && simDays >= 10 && health !== 'failing');
           const showBaby = (!isSim && s >= 6) || (isSim && isCallused && !isBuried && simDays >= 20 && health === 'thriving');
 
@@ -889,7 +889,7 @@ export function PottingCutawayDiagram({
               <g clipPath="url(#pot-cavity-tray)">
                 <rect x="62" y="148" width="196" height="42" fill={mediumColor.base} />
                 {renderSoilTexture(66, 148, 188, 38, effectiveMedium)}
-                {isSim && sim.watering === 'daily_heavy' && (
+                {sim && sim?.watering === 'daily_heavy' && (
                   <rect x="62" y="156" width="196" height="34" fill="#2563EB" opacity="0.28" />
                 )}
               </g>
@@ -938,7 +938,7 @@ export function PottingCutawayDiagram({
               </g>
 
               {/* Spray Mist indicator */}
-              {((!isSim && s === 5) || (isSim && sim.watering === 'mist')) && (
+              {((!isSim && s === 5) || (sim && sim?.watering === 'mist')) && (
                 <g fill="#60A5FA" opacity="0.72">
                   <circle cx="176" cy="108" r="1.8" />
                   <circle cx="192" cy="102" r="1.5" />
@@ -958,10 +958,10 @@ export function PottingCutawayDiagram({
 
         {/* ===================== LAVENDER ===================== */}
         {lessonId === 'lavender' && (() => {
-          const raiseOnFeet = isSim ? sim.prepDone : true;
-          const proudOffset = isSim ? Math.max(-14, Math.min(14, -sim.depthOffset * 5)) : s >= 2 ? 10 : 0; // higher = proud/above rim
+          const raiseOnFeet = sim ? sim?.prepDone : true;
+          const proudOffset = isSim ? Math.max(-14, Math.min(14, -(sim?.depthOffset ?? 0) * 5)) : s >= 2 ? 10 : 0; // higher = proud/above rim
           const crownY = 122 - proudOffset;
-          const showGritMulch = isSim ? sim.mulch === 'grit' : s >= 3;
+          const showGritMulch = sim ? sim?.mulch === 'grit' : s >= 3;
           const showFlowers = isSim ? health === 'thriving' && simDays >= 10 : s >= 5;
           const isPruned = !isSim && s === 6;
 
@@ -984,7 +984,7 @@ export function PottingCutawayDiagram({
               <g clipPath="url(#pot-cavity-std)">
                 <path d="M 100 186 L 100 128 Q 160 116 220 128 L 220 186 Z" fill={mediumColor.base} />
                 {renderSoilTexture(102, 120, 116, 64, effectiveMedium)}
-                {isSim && (sim.watering === 'daily_heavy' || sim.medium === 'potting_mix') && (
+                {isSim && (sim?.watering === 'daily_heavy' || sim?.medium === 'potting_mix') && (
                   <rect x="100" y="160" width="120" height="28" fill="#2563EB" opacity="0.26" />
                 )}
               </g>
@@ -998,7 +998,7 @@ export function PottingCutawayDiagram({
                   ))}
                 </g>
               )}
-              {isSim && sim.mulch === 'bark' && (
+              {sim && sim?.mulch === 'bark' && (
                 <rect x="106" y="118" width="108" height="7" rx="2" fill="#6D4B34" />
               )}
 
@@ -1057,11 +1057,11 @@ export function PottingCutawayDiagram({
         {/* ===================== PEPPERS ===================== */}
         {lessonId === 'peppers' && (() => {
           const soilTopY = isSim ? 122 : s === 0 ? 190 : 122;
-          const depthShift = sim ? sim.depthOffset * 7 : 0;
+          const depthShift = sim ? (sim?.depthOffset ?? 0) * 7 : 0;
           const stemBaseY = Math.min(168, 122 + depthShift);
           const showStake = sim ? simDays > 0 || health === 'thriving' : s >= 5;
           const showFruit = sim ? simDays >= 15 && health === 'thriving' : s >= 5;
-          const showWater = sim ? sim.watering === 'base_deep' || sim.watering === 'daily_heavy' : s === 4;
+          const showWater = sim ? sim?.watering === 'base_deep' || sim?.watering === 'daily_heavy' : s === 4;
 
           return (
             <g>
@@ -1072,14 +1072,14 @@ export function PottingCutawayDiagram({
                 <g clipPath="url(#pot-cavity-std)">
                   <rect x="100" y={soilTopY} width="120" height={192 - soilTopY} fill={mediumColor.base} />
                   {renderSoilTexture(102, soilTopY, 116, 190 - soilTopY, effectiveMedium)}
-                  {sim && (sim.potType === 'no_drainage' || sim.watering === 'daily_heavy') && (
+                  {sim && (sim?.potType === 'no_drainage' || sim?.watering === 'daily_heavy') && (
                     <rect x="100" y="168" width="120" height="24" fill="#2563EB" opacity="0.28" />
                   )}
                 </g>
               )}
               {hasDrainageHole && <rect x="152" y="187" width="16" height="6" rx="2" fill="#5A3623" />}
-              {sim && sim.mulch !== 'none' && (
-                <rect x="104" y={soilTopY - 4} width="112" height="5" rx="2" fill={sim.mulch === 'straw' ? '#DFC170' : '#765037'} />
+              {sim && sim?.mulch !== 'none' && (
+                <rect x="104" y={soilTopY - 4} width="112" height="5" rx="2" fill={sim?.mulch === 'straw' ? '#DFC170' : '#765037'} />
               )}
               {showStake && (
                 <rect x="180" y="38" width="5" height="142" rx="2" fill="#9E7346" stroke="#75522F" strokeWidth="1" />
@@ -1119,8 +1119,8 @@ export function PottingCutawayDiagram({
         {/* ===================== BASIL ===================== */}
         {lessonId === 'basil' && (() => {
           const soilTopY = isSim ? 124 : s === 0 ? 150 : 124;
-          const isPinched = sim ? sim.prepDone : s >= 3;
-          const showWater = sim ? sim.watering === 'base_deep' || sim.watering === 'daily_heavy' : s === 4;
+          const isPinched = sim ? sim?.prepDone : s >= 3;
+          const showWater = sim ? sim?.watering === 'base_deep' || sim?.watering === 'daily_heavy' : s === 4;
 
           return (
             <g>
@@ -1168,7 +1168,7 @@ export function PottingCutawayDiagram({
         {lessonId === 'carrots' && (() => {
           const soilTopY = isSim ? 118 : s === 0 ? 190 : 118;
           const growthScale = isSim ? Math.max(0.25, Math.min(1, 0.3 + simDays / 25)) : s <= 2 ? 0.15 : s === 3 ? 0.45 : s === 4 ? 0.72 : 1;
-          const isThinned = sim ? sim.prepDone : s >= 4;
+          const isThinned = sim ? sim?.prepDone : s >= 4;
           const showMist = (!sim && s === 3) || sim?.watering === 'mist';
 
           return (
@@ -1191,7 +1191,7 @@ export function PottingCutawayDiagram({
                   {(isThinned ? [136, 160, 184] : [132, 144, 156, 168, 180, 190]).map((cx, i) => {
                     const len = (isThinned ? 56 : 34) * growthScale;
                     const halfW = (isThinned ? 9 : 4.5) * Math.max(0.45, growthScale);
-                    const topY = sim && sim.depthOffset < -1 ? 112 : 118;
+                    const topY = sim && sim?.depthOffset < -1 ? 112 : 118;
                     return (
                       <g key={i}>
                         {/* Tapered orange carrot root */}
@@ -1231,7 +1231,7 @@ export function PottingCutawayDiagram({
 
         {/* ===================== SEED STARTING ===================== */}
         {lessonId === 'seed_starting' && (() => {
-          const showDome = (!sim && s === 2) || (sim ? sim.prepDone && simDays < 6 : false);
+          const showDome = (!sim && s === 2) || (sim ? sim?.prepDone && simDays < 6 : false);
           const grow = sim ? Math.max(0.25, Math.min(1, 0.35 + simDays / 18)) : s === 0 ? 0 : s === 1 ? 0.15 : s === 2 ? 0.38 : s === 3 ? 0.65 : s === 4 ? 0.84 : 1;
 
           return (
@@ -1283,9 +1283,9 @@ export function PottingCutawayDiagram({
 
         {/* ===================== PROPAGATING CUTTINGS ===================== */}
         {lessonId === 'propagating' && (() => {
-          const inSoil = sim ? sim.potType !== 'glass_jar' : s >= 5;
+          const inSoil = sim ? sim?.potType !== 'glass_jar' : s >= 5;
           const showRoots = sim ? simDays >= 8 && health !== 'failing' : s >= 4;
-          const leavesTrimmed = sim ? sim.prepDone : s >= 2;
+          const leavesTrimmed = sim ? sim?.prepDone : s >= 2;
 
           return (
             <g>
@@ -1344,7 +1344,7 @@ export function PottingCutawayDiagram({
 
         {/* ===================== GRAFTING ===================== */}
         {lessonId === 'grafting' && (() => {
-          const isWrapped = sim ? sim.prepDone : s >= 4;
+          const isWrapped = sim ? sim?.prepDone : s >= 4;
           const isJoined = (!sim && s >= 3) || Boolean(sim);
           const scionShift = isJoined ? 0 : -14;
 

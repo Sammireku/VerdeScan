@@ -51,6 +51,9 @@ import {
 import { PottingBench3DStage } from './PottingBench3DStage';
 import { GardenBadgesPanel, GardenGameBoard, type FloatingFX } from './GardenGameBoard';
 import { triggerHaptic } from '../../lib/haptics';
+import { playGardenSound } from '../../lib/sound';
+import { recordGardenActivity } from '../../lib/garden-streaks';
+import { LeafCelebrationBurst } from '../../components/LeafCelebrationBurst';
 
 export interface GardenSimulatorViewProps {
   onClose: () => void;
@@ -681,12 +684,16 @@ export function GardenSimulatorView({
     fxTone: FloatingFX['tone'] = 'xp'
   ) => {
     setGameState(outcome.state);
+    if (outcome.ok && outcome.xpDelta > 0) {
+      recordGardenActivity('care', outcome.xpDelta);
+    }
     if (plotIndex !== undefined && fxText) {
       pushFx(plotIndex, fxText, outcome.ok ? fxTone : 'warn');
     }
     if (outcome.newBadges.length > 0) {
       const b = outcome.newBadges[0];
       triggerHaptic('success');
+      playGardenSound('badge');
       setCelebration({
         title: `Badge Unlocked: ${b.title}`,
         subtitle: `${b.description} (+15 bonus coins)`,
@@ -697,12 +704,19 @@ export function GardenSimulatorView({
     } else if (outcome.leveledUp) {
       const info = getLevelInfo(outcome.state.xp);
       triggerHaptic('success');
+      playGardenSound('complete');
       setCelebration({
         title: `Level ${outcome.newLevel} Reached!`,
         subtitle: `You are now a ${info.title}. New crops may be unlocked!`,
       });
       if (celebTimerRef.current !== null) window.clearTimeout(celebTimerRef.current);
       celebTimerRef.current = window.setTimeout(() => setCelebration(null), 3600);
+    } else if (fxTone === 'water') {
+      playGardenSound('water');
+    } else if (fxTone === 'coin') {
+      playGardenSound('harvest');
+    } else if (outcome.ok) {
+      playGardenSound('soil');
     }
   };
 
@@ -833,6 +847,7 @@ export function GardenSimulatorView({
       transition={{ duration: 0.35, ease: PB_EASE }}
       className="px-4 pb-10 pt-3 space-y-4 bg-[#F6F2EA] min-h-full"
     >
+      <LeafCelebrationBurst active={Boolean(celebration)} />
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2">
         <button

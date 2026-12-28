@@ -22,6 +22,9 @@ import {
   ListChecks,
   Sprout,
   X,
+  Volume2,
+  VolumeX,
+  Headphones,
 } from 'lucide-react';
 import {
   PLANTING_LESSONS,
@@ -39,6 +42,10 @@ import { LessonPlantIcon, PottingCutawayDiagram } from './PottingCutawayDiagram'
 import { PottingBench3DStage } from './PottingBench3DStage';
 import { PottingBenchLoadingOverlay } from './PottingBenchLoadingOverlay';
 import { triggerHaptic } from '../../lib/haptics';
+import { isSoundEnabled, setSoundEnabled, playGardenSound } from '../../lib/sound';
+import { useTextToSpeech } from '../../lib/speech';
+import { claimLessonCompletionReward } from '../../lib/garden-bridge';
+import { LeafCelebrationBurst } from '../../components/LeafCelebrationBurst';
 
 export interface PlantingLessonsViewProps {
   onClose: () => void;
@@ -73,11 +80,34 @@ export function PlantingLessonsView({
   const [loadProgress, setLoadProgress] = useState<number>(initialLessonId ? 14 : 0);
   const [stageReady, setStageReady] = useState<boolean>(false);
   const [shouldMountStage, setShouldMountStage] = useState<boolean>(false);
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
+  const [autoNarrate, setAutoNarrate] = useState<boolean>(false);
+  const [celebrateBurst, setCelebrateBurst] = useState<boolean>(false);
+  const { speak, stop: stopSpeech, isSpeaking } = useTextToSpeech();
   const loadStartRef = useRef<number>(0);
   const stageBootedRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
   const dockSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const DOCK_SAFE_PX = 122;
+
+  const playStepCue = (title: string) => {
+    const t = title.toLowerCase();
+    if (t.includes('water') || t.includes('mist') || t.includes('soak')) {
+      playGardenSound('water');
+    } else if (t.includes('soil') || t.includes('mix') || t.includes('fill') || t.includes('mulch') || t.includes('base') || t.includes('bed')) {
+      playGardenSound('soil');
+    } else if (t.includes('prune') || t.includes('strip') || t.includes('cut') || t.includes('pinch') || t.includes('trim')) {
+      playGardenSound('snip');
+    } else {
+      playGardenSound('tap');
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, [stopSpeech]);
 
   // Respect prefers-reduced-motion as gentle initial default
   useEffect(() => {
@@ -268,8 +298,17 @@ export function PlantingLessonsView({
     const targetLesson = PLANTING_LESSONS.find((l) => l.id === lessonId);
     if (targetLesson && after > before) {
       if (after === targetLesson.steps.length) {
-        showToast(`${targetLesson.title} complete!`);
+        const reward = claimLessonCompletionReward(lessonId, targetLesson.plant);
+        playGardenSound(reward.awarded ? 'badge' : 'complete');
+        setCelebrateBurst(true);
+        window.setTimeout(() => setCelebrateBurst(false), 1850);
+        showToast(
+          reward.awarded
+            ? `Lesson complete! +${reward.xpBonus} XP & seed unlocked`
+            : `${targetLesson.title} complete!`
+        );
       } else {
+        playGardenSound('tap');
         showToast(`Step marked done (${after}/${targetLesson.steps.length})`);
       }
     }
@@ -321,14 +360,26 @@ export function PlantingLessonsView({
       if (isFirstStep) return;
       triggerHaptic('tap');
       setIsPlayingTour(false);
-      setActiveStepIndex((i) => Math.max(0, i - 1));
+      const nextIdx = Math.max(0, activeStepIndex - 1);
+      const nextStep = activeLesson.steps[nextIdx];
+      if (nextStep) {
+        playStepCue(nextStep.title);
+        if (autoNarrate) speak(`${nextStep.title}. ${nextStep.detail}`);
+      }
+      setActiveStepIndex(nextIdx);
     };
 
     const goNextStep = () => {
       setIsPlayingTour(false);
       handleToggleStep(activeLesson.id, step.id, true);
       if (!isLastStep) {
-        setActiveStepIndex((i) => Math.min(activeLesson.steps.length - 1, i + 1));
+        const nextIdx = Math.min(activeLesson.steps.length - 1, activeStepIndex + 1);
+        const nextStep = activeLesson.steps[nextIdx];
+        if (nextStep) {
+          playStepCue(nextStep.title);
+          if (autoNarrate) speak(`${nextStep.title}. ${nextStep.detail}`);
+        }
+        setActiveStepIndex(nextIdx);
       }
     };
 
@@ -364,6 +415,7 @@ export function PlantingLessonsView({
         transition={{ duration: 0.28, ease: PB_EASE }}
         className="fixed inset-0 z-40 h-[100dvh] w-full overflow-hidden bg-[#EAE4D8] select-none"
       >
+        <LeafCelebrationBurst active={celebrateBurst} />
         {/* FULL-BLEED ANIMATED STAGE LAYER */}
         <div className="absolute inset-0">
           {stageMode === '3d' ? (
@@ -496,6 +548,60 @@ export function PlantingLessonsView({
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                if (isSpeaking && !autoNarrate) {
+                  stopSpeech();
+                } else if (autoNarrate) {
+                  setAutoNarrate(false);
+                  stopSpeech();
+                } else {
+                  setAutoNarrate(true);
+                  speak(`${step.title}. ${step.detail}`);
+                  showToast('Hands-free voice guide ON');
+                }
+              }}
+              aria-label={autoNarrate ? 'Disable voice narration' : 'Read step aloud'}
+              style={
+                autoNarrate || isSpeaking
+                  ? undefined
+                  : { backgroundColor: 'rgba(251, 248, 241, 0.92)' }
+              }
+              className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-colors ${
+                autoNarrate || isSpeaking
+                  ? 'bg-[#1B663E] text-white border-[#1B663E]'
+                  : 'text-[#5B594F] border-[#DFD6C6]'
+              }`}
+            >
+              <Headphones className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundOn;
+                setSoundOn(next);
+                setSoundEnabled(next);
+                if (next) playGardenSound('tap');
+                triggerHaptic('tap');
+              }}
+              aria-label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
+              style={
+                soundOn
+                  ? undefined
+                  : { backgroundColor: 'rgba(251, 248, 241, 0.92)' }
+              }
+              className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-colors ${
+                soundOn
+                  ? 'bg-[#5C5F26] text-white border-[#5C5F26]'
+                  : 'text-[#5B594F] border-[#DFD6C6]'
+              }`}
+            >
+              {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
 
             <button
               type="button"
@@ -662,6 +768,15 @@ export function PlantingLessonsView({
                 initial={{ y: '100%' }}
                 animate={{ y: 0 }}
                 exit={{ y: '100%' }}
+                drag="y"
+                dragConstraints={{ top: 0, bottom: 320 }}
+                dragElastic={{ top: 0, bottom: 0.35 }}
+                onDragEnd={(_, info) => {
+                  if (info.offset.y > 90 || info.velocity.y > 420) {
+                    triggerHaptic('tap');
+                    setActiveSheet('none');
+                  }
+                }}
                 transition={{ type: 'spring', stiffness: 360, damping: 34 }}
                 className="fixed bottom-0 inset-x-0 z-40 max-h-[72dvh] bg-[#FBF8F1] rounded-t-[28px] border-t border-[#E2D9C8] shadow-2xl flex flex-col overflow-hidden"
               >
@@ -991,6 +1106,15 @@ export function PlantingLessonsView({
                 initial={{ y: '100%' }}
                 animate={{ y: 0 }}
                 exit={{ y: '100%' }}
+                drag="y"
+                dragConstraints={{ top: 0, bottom: 320 }}
+                dragElastic={{ top: 0, bottom: 0.35 }}
+                onDragEnd={(_, info) => {
+                  if (info.offset.y > 90 || info.velocity.y > 420) {
+                    triggerHaptic('tap');
+                    setActiveSheet('none');
+                  }
+                }}
                 transition={{ type: 'spring', stiffness: 360, damping: 34 }}
                 className="fixed bottom-0 inset-x-0 z-40 max-h-[70dvh] bg-[#FBF8F1] rounded-t-[28px] border-t border-[#E2D9C8] shadow-2xl flex flex-col overflow-hidden"
               >

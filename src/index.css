@@ -169,3 +169,133 @@ input[type="submit"] {
 .animate-slide-right {
   animation: slideInFromRight 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* Hide horizontal scrollbar for crisp mobile quick-action strips */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Leaf-flutter celebration burst animation */
+@keyframes vsLeafFlutter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(calc(var(--dx, 0px) * 0.25), -26px, 0) scale(1.05) rotate(calc(var(--rot, 180deg) * 0.2));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 0px), var(--dy, 220px), 0) scale(0.75) rotate(var(--rot, 240deg));
+  }
+}
+
+.vs-leaf-particle {
+  animation: vsLeafFlutter 1.65s cubic-bezier(0.22, 0.8, 0.28, 1) forwards;
+}
+
+@keyframes vsSpringPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+.vs-spring-pop {
+  animation: vsSpringPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Evening Greenhouse Mode (soft sage-charcoal botanical palette) */
+.theme-evening {
+  background-color: #121C16 !important;
+  color: #EDF3ED !important;
+}
+
+.theme-evening .bg-\[\#F7F4EC\],
+.theme-evening .bg-\[\#FAF8F2\],
+.theme-evening .bg-\[\#FAFAF5\],
+.theme-evening .bg-\[\#F6F8F5\],
+.theme-evening .bg-\[\#F5F0E6\] {
+  background-color: #121C16 !important;
+}
+
+.theme-evening .bg-white,
+.theme-evening .bg-\[\#FBF8F1\] {
+  background-color: #1A271F !important;
+  color: #EDF3ED;
+}
+
+.theme-evening .bg-\[\#ECE8DD\],
+.theme-evening .bg-\[\#EBF0E9\],
+.theme-evening .bg-\[\#F2ECE0\],
+.theme-evening .bg-\[\#EFECE4\],
+.theme-evening .bg-stone-50,
+.theme-evening .bg-stone-100,
+.theme-evening .bg-slate-50,
+.theme-evening .bg-slate-100 {
+  background-color: #223228 !important;
+}
+
+.theme-evening .border-\[\#E6EBE4\],
+.theme-evening .border-\[\#EBE6DA\],
+.theme-evening .border-\[\#E6E0D3\],
+.theme-evening .border-\[\#E5E5DC\],
+.theme-evening .border-\[\#E6DFD0\],
+.theme-evening .border-\[\#E2D9C8\],
+.theme-evening .border-\[\#DFD6C6\],
+.theme-evening .border-\[\#EFECE4\],
+.theme-evening .border-\[\#F0EDE5\],
+.theme-evening .border-stone-100,
+.theme-evening .border-stone-200,
+.theme-evening .border-slate-100,
+.theme-evening .border-slate-200 {
+  border-color: #2C4034 !important;
+}
+
+.theme-evening .text-\[\#19201D\],
+.theme-evening .text-\[\#1B1B1B\],
+.theme-evening .text-\[\#2F3218\],
+.theme-evening .text-\[\#343818\] {
+  color: #EEF5EE !important;
+}
+
+.theme-evening .text-\[\#5E6D65\],
+.theme-evening .text-\[\#5A6B5E\],
+.theme-evening .text-\[\#6B675E\],
+.theme-evening .text-\[\#736F66\],
+.theme-evening .text-\[\#756F61\],
+.theme-evening .text-\[\#6B7280\],
+.theme-evening .text-\[\#5C5947\],
+.theme-evening .text-slate-500,
+.theme-evening .text-slate-600 {
+  color: #A9BCAD !important;
+}
+
+.theme-evening input,
+.theme-evening select,
+.theme-evening textarea {
+  background-color: #223228 !important;
+  color: #EEF5EE !important;
+  border-color: #314739 !important;
+}
+
+.theme-evening input::placeholder,
+.theme-evening textarea::placeholder {
+  color: #7E9685 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-leaf-particle,
+  .vs-spring-pop,
+  .animate-slide-left,
+  .animate-slide-right {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+

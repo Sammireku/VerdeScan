@@ -34,14 +34,26 @@ import {
   type WeatherAlertPrefs,
 } from '../../lib/weatherAlertPrefs';
 import { triggerHaptic } from '../../lib/haptics';
+import { PWAInstallButton } from '../../components/PWAInstallButton';
+import { isSoundEnabled, setSoundEnabled, playGardenSound } from '../../lib/sound';
+import { Volume2, Smartphone, Moon } from 'lucide-react';
+import { SubViewHeader } from '../../components/SubViewHeader';
 
 export interface SettingsViewProps {
   locale: Locale;
   setLocale: (loc: Locale) => void;
   onClose?: () => void;
+  isEveningMode?: boolean;
+  onToggleEveningMode?: () => void;
 }
 
-export function SettingsView({ locale, setLocale, onClose }: SettingsViewProps) {
+export function SettingsView({
+  locale,
+  setLocale,
+  onClose,
+  isEveningMode = false,
+  onToggleEveningMode,
+}: SettingsViewProps) {
   const [trainingConsent, setTrainingConsent] = useState(false);
   const [evalResult, setEvalResult] = useState<GoldenRunResult | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -55,6 +67,7 @@ export function SettingsView({ locale, setLocale, onClose }: SettingsViewProps) 
 
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => isSoundEnabled());
 
   const handleUpdateAlertPrefs = (updates: Partial<WeatherAlertPrefs>) => {
     const updated = saveWeatherAlertPrefs(updates);
@@ -131,27 +144,14 @@ export function SettingsView({ locale, setLocale, onClose }: SettingsViewProps) 
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white border border-[#E6EBE4] flex items-center justify-center text-[#19201D] hover:bg-stone-50 touch-target shrink-0"
-            title="Back"
-          >
-            ✕
-          </button>
-        )}
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-[#1B1B1B] tracking-tight">App Settings & Privacy</h1>
-          <p className="text-xs text-[#5A6B5E]">
-            Manage interface language, privacy consent, export your records, or run golden evaluation benchmarks.
-          </p>
-        </div>
-      </div>
+    <div className="space-y-5 pb-6">
+      <SubViewHeader
+        title="App Settings & Privacy"
+        subtitle="Manage language, theme, audio cues, offline install, and privacy consent."
+        onBack={onClose}
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="px-4 sm:px-0 grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Language & Regional Preferences */}
         <div className="bg-white rounded-2xl border border-[#E5E5DC] p-6 shadow-xs space-y-4">
           <div className="flex items-center space-x-2 border-b border-[#E5E5DC] pb-3">
@@ -177,6 +177,65 @@ export function SettingsView({ locale, setLocale, onClose }: SettingsViewProps) 
             <p className="text-[11px] text-[#5A6B5E] font-medium leading-relaxed">
               All crop disease symptoms, confirm steps, and treatment instructions adapt immediately to this language with voice read-aloud support.
             </p>
+          </div>
+        </div>
+
+        {/* Offline App Install & Tactile Sound */}
+        <div className="bg-white rounded-2xl border border-[#E5E5DC] p-6 shadow-xs space-y-4">
+          <div className="flex items-center space-x-2 border-b border-[#E5E5DC] pb-3">
+            <Smartphone className="w-5 h-5 text-[#2D6A4F]" />
+            <h2 className="font-extrabold text-sm text-[#1B1B1B]">Offline App &amp; Audio Cues</h2>
+          </div>
+
+          <div className="space-y-3">
+            <PWAInstallButton variant="card" />
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAFAF5] border border-[#E5E5DC]">
+              <div className="flex items-center gap-2.5">
+                <Volume2 className="w-4 h-4 text-[#2D6A4F]" />
+                <div>
+                  <p className="text-xs font-bold text-[#1B1B1B]">Potting Bench Sound Effects</p>
+                  <p className="text-[10.5px] text-[#5A6B5E]">
+                    Soft water, soil, snip &amp; badge chimes
+                  </p>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={soundEnabled}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setSoundEnabledState(next);
+                  setSoundEnabled(next);
+                  if (next) playGardenSound('complete');
+                  triggerHaptic('tap');
+                }}
+                className="w-5 h-5 accent-[#2D6A4F] cursor-pointer"
+              />
+            </div>
+
+            {onToggleEveningMode && (
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAFAF5] border border-[#E5E5DC]">
+                <div className="flex items-center gap-2.5">
+                  <Moon className="w-4 h-4 text-[#2D6A4F]" />
+                  <div>
+                    <p className="text-xs font-bold text-[#1B1B1B]">Evening Greenhouse Theme</p>
+                    <p className="text-[10.5px] text-[#5A6B5E]">
+                      Soft sage-charcoal mode for low-light browsing
+                    </p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={isEveningMode}
+                  onChange={() => {
+                    triggerHaptic('tap');
+                    onToggleEveningMode();
+                  }}
+                  className="w-5 h-5 accent-[#2D6A4F] cursor-pointer"
+                />
+              </div>
+            )}
           </div>
         </div>
 

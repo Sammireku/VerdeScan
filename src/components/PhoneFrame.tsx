@@ -9,6 +9,7 @@ export interface PhoneFrameProps {
   isOnline: boolean;
   queuedCount: number;
   isSunlightMode?: boolean;
+  isEveningMode?: boolean;
 }
 
 export function PhoneFrame({
@@ -16,6 +17,7 @@ export function PhoneFrame({
   isOnline,
   queuedCount,
   isSunlightMode = false,
+  isEveningMode = false,
 }: PhoneFrameProps) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncDone, setSyncDone] = useState(false);
@@ -35,8 +37,12 @@ export function PhoneFrame({
 
   return (
     <div
-      className={`min-h-screen text-[#19201D] flex flex-col antialiased selection:bg-[#D8F3DC] selection:text-[#1A3B29] transition-colors ${
-        isSunlightMode ? 'bg-[#FFFFFF] font-medium' : 'bg-[#F7F4EC]'
+      className={`min-h-screen flex flex-col antialiased selection:bg-[#D8F3DC] selection:text-[#1A3B29] transition-colors duration-300 ${
+        isEveningMode
+          ? 'theme-evening bg-[#121C16] text-[#EDF3ED]'
+          : isSunlightMode
+          ? 'bg-[#FFFFFF] text-[#19201D] font-medium'
+          : 'bg-[#F7F4EC] text-[#19201D]'
       }`}
     >
       {/* Offline Notification & Interactive Sync Drawer */}

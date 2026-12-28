@@ -36,6 +36,8 @@ import {
   Navigation,
   Check,
   Diamond,
+  Moon,
+  Share2,
 } from 'lucide-react';
 import { KB_CROPS, KB_PROBLEMS, KB_GUIDES } from '@verdescan/kb';
 import type { SoilSensorReading, Plant } from '@verdescan/shared';
@@ -43,6 +45,8 @@ import { VirtualGardenHero3D } from './VirtualGardenHero3D';
 import { WeatherAlertBanner } from '../../components/WeatherAlertBanner';
 import { LocalWeatherDiseaseWidget } from '../../components/LocalWeatherDiseaseWidget';
 import { AgronomyTipCard } from '../../components/AgronomyTipCard';
+import { PWAInstallButton } from '../../components/PWAInstallButton';
+import { WeeklyDigestCard } from '../../components/WeeklyDigestCard';
 import { triggerHaptic } from '../../lib/haptics';
 import { useAuth } from '../../lib/auth';
 import { useLocale } from '../../lib/i18n';
@@ -99,7 +103,11 @@ export interface HomeViewProps {
   onGoHome?: () => void;
   isSunlightMode?: boolean;
   onToggleSunlightMode?: () => void;
+  isEveningMode?: boolean;
+  onToggleEveningMode?: () => void;
   onOpenDatabase?: () => void;
+  onOpenCalendar?: () => void;
+  onOpenShare?: () => void;
 }
 
 type SearchFilterTab = 'all' | 'plants' | 'diseases' | 'resources';
@@ -169,7 +177,11 @@ export function HomeView({
   onOpenHarvest,
   isSunlightMode = false,
   onToggleSunlightMode,
+  isEveningMode = false,
+  onToggleEveningMode,
   onOpenDatabase,
+  onOpenCalendar,
+  onOpenShare,
 }: HomeViewProps) {
   const { currentUser } = useAuth();
   const { locale } = useLocale();
@@ -723,6 +735,51 @@ export function HomeView({
             >
               <Sun className="w-4 h-4" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                onToggleEveningMode?.();
+              }}
+              className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 transition-colors ${
+                isEveningMode
+                  ? 'bg-[#78C441] text-[#142D1F] border-[#78C441]'
+                  : 'bg-white text-[#4B5563] border-[#E6E0D3] hover:bg-stone-50'
+              }`}
+              title={isEveningMode ? 'Switch to Daytime Linen' : 'Switch to Evening Greenhouse'}
+              aria-label="Toggle evening greenhouse theme"
+            >
+              <Moon className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Compact Horizontal Quick-Action Strip for Cleaner Home Density */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none -mx-4 px-4">
+            {[
+              { id: 'cal', label: 'Calendar', icon: <CalendarClock className="w-3.5 h-3.5 text-[#1B663E]" />, action: onOpenCalendar },
+              { id: 'rec', label: 'Recovery', icon: <Activity className="w-3.5 h-3.5 text-[#C96D2E]" />, action: onOpenRecovery },
+              { id: 'calc', label: 'Sprays', icon: <Calculator className="w-3.5 h-3.5 text-[#2563EB]" />, action: onOpenCalculator },
+              { id: 'harv', label: 'Harvest', icon: <CalendarPlus className="w-3.5 h-3.5 text-[#B45309]" />, action: onOpenHarvest },
+              { id: 'radar', label: 'Radar', icon: <Radar className="w-3.5 h-3.5 text-[#DC2626]" />, action: onOpenRadar },
+              { id: 'comm', label: 'Growers', icon: <Users className="w-3.5 h-3.5 text-[#1B663E]" />, action: onOpenCommunity },
+              { id: 'share', label: 'Share', icon: <Share2 className="w-3.5 h-3.5 text-[#1A3B29]" />, action: onOpenShare },
+            ]
+              .filter((item) => Boolean(item.action))
+              .map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    item.action?.();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#E6E0D3] text-[11px] font-bold text-[#19201D] whitespace-nowrap shrink-0 active:scale-95 transition-transform min-h-[36px]"
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              ))}
           </div>
         </div>
 
@@ -880,6 +937,17 @@ export function HomeView({
           onScanLeaf={() => onOpenScan('diagnose')}
           onAskBotanist={(prefill) => onOpenBotanist?.(prefill)}
         />
+
+        {/* INSTALL APP BANNER (hidden when already installed) + WEEKLY DIGEST */}
+        <div className="space-y-2.5">
+          <div className="flex justify-end">
+            <PWAInstallButton variant="compact" />
+          </div>
+          <WeeklyDigestCard
+            onOpenCalendar={onOpenCalendar}
+            onOpenShare={onOpenShare}
+          />
+        </div>
 
         {/* SECTION 1: TODAY'S CONDITIONS + 2-COLUMN BENTO GRID */}
         <section aria-label="Today's conditions" className="space-y-3">

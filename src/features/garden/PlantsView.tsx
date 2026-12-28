@@ -36,15 +36,22 @@ import type { Plant } from '@verdescan/shared';
 import { PlantDetailView } from './PlantDetailView';
 import {
   TOTAL_LESSON_STEPS,
+  PLANTING_LESSONS,
   loadLessonProgress,
   countCompletedSteps,
 } from '../../lib/planting-lessons';
+import { WeeklyDigestCard } from '../../components/WeeklyDigestCard';
+import { loadCachedWeatherReport } from '../../lib/weather';
+import { computeWeatherWateringNudge } from '../../lib/garden-bridge';
+import { recordGardenActivity } from '../../lib/garden-streaks';
 
 export interface PlantsViewProps {
   onOpenScan?: () => void;
   onOpenDatabase?: () => void;
   onOpenLessons?: () => void;
   onOpenSimulator?: () => void;
+  onOpenCalendar?: () => void;
+  onOpenShare?: () => void;
 }
 
 interface PlantReminder {
@@ -257,6 +264,8 @@ export function PlantsView({
   onOpenDatabase,
   onOpenLessons,
   onOpenSimulator,
+  onOpenCalendar,
+  onOpenShare,
 }: PlantsViewProps) {
   const [activeTab, setActiveTab] = useState<'plants' | 'plots' | 'reminder'>('plants');
   const [lessonDoneCount, setLessonDoneCount] = useState<number>(() =>
@@ -419,7 +428,14 @@ export function PlantsView({
 
   const toggleReminder = (id: string) => {
     setReminders((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, completed: !r.completed } : r))
+      prev.map((r) => {
+        if (r.id === id) {
+          const nextDone = !r.completed;
+          if (nextDone) recordGardenActivity('care', 12);
+          return { ...r, completed: nextDone };
+        }
+        return r;
+      })
     );
   };
 
@@ -486,7 +502,7 @@ export function PlantsView({
                     Planting Lessons
                   </h3>
                   <p className="text-[11px] text-[#5E6D65] truncate tabular-nums">
-                    6 tricky plants · {lessonDoneCount}/{TOTAL_LESSON_STEPS} steps done
+                    {PLANTING_LESSONS.length} lessons · {lessonDoneCount}/{TOTAL_LESSON_STEPS} steps
                   </p>
                 </div>
               </div>
@@ -522,6 +538,12 @@ export function PlantsView({
           )}
         </div>
       )}
+
+      {/* Weekly Care Streak Digest, Calendar & Shareable Card */}
+      <WeeklyDigestCard
+        onOpenCalendar={onOpenCalendar}
+        onOpenShare={onOpenShare}
+      />
 
       {/* Segmented Control Pill: [ My plants ] | [ Rooms & Plots ] | [ Reminder ] */}
       <div className="bg-[#EBF0E9] p-1 rounded-2xl flex items-center max-w-md mx-auto">
@@ -872,6 +894,26 @@ export function PlantsView({
       {/* TAB 3: REMINDERS */}
       {activeTab === 'reminder' && (
         <div className="space-y-4">
+          {/* Weather-Aware Watering Nudge */}
+          {(() => {
+            const nudge = computeWeatherWateringNudge(loadCachedWeatherReport());
+            const toneClass =
+              nudge.tone === 'blue'
+                ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
+                : nudge.tone === 'amber'
+                ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                : 'bg-[#EDF7F1] border-[#C6E4D1] text-[#1A3B29]';
+            return (
+              <div className={`rounded-2xl p-3.5 border ${toneClass} flex items-start gap-2.5`}>
+                <Droplets className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-extrabold">{nudge.headline}</p>
+                  <p className="text-[11px] opacity-85 leading-snug">{nudge.detail}</p>
+                </div>
+              </div>
+            );
+          })()}
+
           {reminders.length === 0 ? (
             <div className="bg-white rounded-3xl border border-[#E6EBE4] p-8 text-center space-y-6 shadow-xs my-4">
               <div className="relative w-36 h-36 mx-auto flex items-center justify-center">
@@ -923,9 +965,9 @@ export function PlantsView({
                       <button
                         type="button"
                         onClick={() => toggleReminder(rem.id)}
-                        className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-colors ${
+                        className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-all active:scale-90 ${
                           rem.completed
-                            ? 'bg-[#78C441] border-[#78C441] text-white'
+                            ? 'bg-[#78C441] border-[#78C441] text-white vs-spring-pop'
                             : 'border-stone-300 hover:border-[#78C441]'
                         }`}
                       >

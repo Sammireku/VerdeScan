@@ -1,13 +1,21 @@
 // Screen 2: Diagnosis Screen matching uploaded UI design exactly
 import React, { useState } from 'react';
-import { History, ChevronRight, ShieldAlert } from 'lucide-react';
+import { History, ChevronRight, ShieldAlert, GraduationCap, Activity } from 'lucide-react';
 import { KB_PROBLEMS } from '@verdescan/kb';
 import type { KbProblem } from '@verdescan/shared';
+import type { LessonId } from '../../lib/planting-lessons';
+import {
+  matchLessonForProblem,
+  startRecoveryCaseFromDiagnosis,
+} from '../../lib/garden-bridge';
+import { triggerHaptic } from '../../lib/haptics';
 
 export interface DiagnosisViewProps {
   onOpenScan: () => void;
   onOpenHistory: () => void;
   onSelectProblem?: (problem: KbProblem) => void;
+  onOpenLesson?: (lessonId: LessonId) => void;
+  onOpenRecovery?: () => void;
 }
 
 export type ProblemCategoryFilter =
@@ -130,6 +138,8 @@ export function DiagnosisView({
   onOpenScan,
   onOpenHistory,
   onSelectProblem,
+  onOpenLesson,
+  onOpenRecovery,
 }: DiagnosisViewProps) {
   const [activeCategory, setActiveCategory] = useState<ProblemCategoryFilter>('fungal');
   const [selectedDetail, setSelectedDetail] = useState<typeof MOCKUP_PROBLEMS[0] | null>(null);
@@ -302,6 +312,67 @@ export function DiagnosisView({
                 {selectedDetail.organicRemedy}
               </p>
             </div>
+
+            {/* Cross-Feature Action Loop: Matching Lesson & Recovery Case */}
+            {(() => {
+              const lessonMatch = matchLessonForProblem(selectedDetail.name, selectedDetail.category);
+              return (
+                <div className="space-y-2 pt-1">
+                  {lessonMatch && onOpenLesson && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setSelectedDetail(null);
+                        onOpenLesson(lessonMatch.lessonId);
+                      }}
+                      className="w-full bg-[#EDF7F1] hover:bg-[#DCF0E4] border border-[#C6E4D1] text-[#1A3B29] rounded-xl p-3 flex items-center justify-between gap-2 text-left transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <GraduationCap className="w-4 h-4 text-[#1B663E] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold truncate">
+                            Learn: {lessonMatch.label}
+                          </p>
+                          <p className="text-[10.5px] text-[#4A5568] truncate">
+                            {lessonMatch.reason}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[#1B663E] shrink-0" />
+                    </button>
+                  )}
+
+                  {onOpenRecovery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('success');
+                        startRecoveryCaseFromDiagnosis({
+                          cropName: `Monitored Plant (${selectedDetail.name})`,
+                          diagnosisTitle: selectedDetail.name,
+                          notes: selectedDetail.organicRemedy,
+                        });
+                        setSelectedDetail(null);
+                        onOpenRecovery();
+                      }}
+                      className="w-full bg-[#F7F4EC] hover:bg-[#EFE9DC] border border-[#E2D9C8] text-[#19201D] rounded-xl p-3 flex items-center justify-between gap-2 text-left transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Activity className="w-4 h-4 text-[#C96D2E] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold truncate">Start Recovery Case File</p>
+                          <p className="text-[10.5px] text-[#5C5947] truncate">
+                            Track healing photos &amp; organic treatments
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[#5C5947] shrink-0" />
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex gap-2 pt-2">
               <button

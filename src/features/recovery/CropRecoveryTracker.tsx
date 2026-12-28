@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  ArrowLeft,
   Activity,
   Plus,
   CheckCircle2,
@@ -19,6 +18,9 @@ import {
 import { type CropRecoveryLog, type TreatmentEvent } from '@verdescan/shared';
 import { useTextToSpeech } from '../../lib/speech';
 import { triggerHaptic } from '../../lib/haptics';
+import { processImageFile } from '../../lib/image';
+import { recordGardenActivity } from '../../lib/garden-streaks';
+import { SubViewHeader } from '../../components/SubViewHeader';
 
 interface CropRecoveryTrackerProps {
   onClose: () => void;
@@ -132,9 +134,39 @@ export function CropRecoveryTracker({ onClose, onOpenScan }: CropRecoveryTracker
   const [newEventAction, setNewEventAction] = useState('');
   const [newEventNotes, setNewEventNotes] = useState('');
   const [newScore, setNewScore] = useState<number>(85);
+  const [uploadTarget, setUploadTarget] = useState<'before' | 'after' | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const sliderRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState<number>(450);
+
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeLog || !uploadTarget) return;
+    try {
+      const processed = await processImageFile(file);
+      const dataUrl = `data:image/jpeg;base64,${processed.base64}`;
+      setLogs((prev) =>
+        prev.map((item) =>
+          item.id === activeLog.id
+            ? {
+                ...item,
+                beforePhotoUrl: uploadTarget === 'before' ? dataUrl : item.beforePhotoUrl,
+                afterPhotoUrl: uploadTarget === 'after' ? dataUrl : item.afterPhotoUrl,
+                lastUpdated: new Date().toISOString().split('T')[0],
+              }
+            : item
+        )
+      );
+      recordGardenActivity('care', 15);
+      triggerHaptic('success');
+    } catch {
+      // ignore invalid image
+    } finally {
+      setUploadTarget(null);
+    }
+  };
 
   useEffect(() => {
     const el = sliderRef.current;
@@ -204,29 +236,17 @@ export function CropRecoveryTracker({ onClose, onOpenScan }: CropRecoveryTracker
 
   return (
     <div className="space-y-4 pb-20">
-      {/* Top Header */}
-      <div className="bg-[#1A3B29] text-white rounded-b-3xl px-5 pt-4 pb-5 shadow-sm">
-        <div className="flex items-center justify-between mb-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
-            aria-label="Back"
-          >
-            <ArrowLeft className="w-5 h-5 text-white" />
-          </button>
-          <div className="flex items-center gap-2">
-            <span className="text-xs bg-[#78C441] text-[#122B1E] px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1">
-              <Activity className="w-3.5 h-3.5" />
-              Longitudinal Tracker
-            </span>
-          </div>
-        </div>
-        <h1 className="text-xl font-extrabold tracking-tight">Crop Health & Recovery</h1>
-        <p className="text-xs text-white/75 mt-0.5">
-          Track biological recovery scores, treatment milestones & before/after progression
-        </p>
-      </div>
+      <SubViewHeader
+        title="Crop Health & Recovery"
+        subtitle="Track biological recovery scores, treatment milestones & before/after progression"
+        onBack={onClose}
+        rightSlot={
+          <span className="text-[11px] bg-[#78C441] text-[#122B1E] px-2.5 py-1 rounded-full font-bold inline-flex items-center gap-1">
+            <Activity className="w-3.5 h-3.5" />
+            <span>Tracker</span>
+          </span>
+        }
+      />
 
       <div className="px-4 space-y-4">
         {/* Plant Selector Tabs */}
@@ -414,6 +434,39 @@ export function CropRecoveryTracker({ onClose, onOpenScan }: CropRecoveryTracker
               <div className="flex justify-between text-xs text-[#5E6D65] pt-1">
                 <span className="font-bold text-[#DC2626]">← Slide left for Day 10 healed leaf</span>
                 <span className="font-bold text-[#2D6A4F]">Slide right for Day 0 lesion leaf →</span>
+              </div>
+
+              {/* Upload Custom Before / After Photos (EXIF stripped on-device) */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handlePhotoFileChange(e)}
+                className="hidden"
+              />
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadTarget('before');
+                    fileInputRef.current?.click();
+                  }}
+                  className="bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-[11px] font-bold py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 min-h-[38px]"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Update Before Photo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadTarget('after');
+                    fileInputRef.current?.click();
+                  }}
+                  className="bg-[#EDF7F1] hover:bg-[#DCF0E4] border border-[#C6E4D1] text-[#1B663E] text-[11px] font-bold py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 min-h-[38px]"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Add Follow-Up Photo</span>
+                </button>
               </div>
             </div>
 
