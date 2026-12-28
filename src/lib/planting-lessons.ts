@@ -12,7 +12,10 @@ export type LessonId =
   | 'lavender'
   | 'peppers'
   | 'basil'
-  | 'carrots';
+  | 'carrots'
+  | 'seed_starting'
+  | 'propagating'
+  | 'grafting';
 
 export type HotspotTone = 'good' | 'warn' | 'neutral';
 
@@ -1441,6 +1444,516 @@ const RAW_LESSONS: Omit<PlantingLesson, 'duration' | 'totalSeconds'>[] = [
       { id: 'mix', name: 'Sifted Fine Mix', note: '+ fine sand' },
       { id: 'mister', name: 'Mist Bottle' },
       { id: 'snips', name: 'Thinning Scissors' },
+    ],
+  },
+  {
+    id: 'seed_starting',
+    title: 'Starting from Seeds',
+    plant: 'Seeds',
+    level: 'Beginner',
+    summary:
+      'Strong transplants start in clean, fine seed-starting mix. Follow the 2× depth rule, keep warmth steady, and move seedlings into bright light the instant they sprout.',
+    tricky: 'Bury each seed only twice as deep as it is thick — never too deep.',
+    accentHex: '#4E7C2E',
+    tintBg: '#EEF5E8',
+    steps: [
+      {
+        id: 'pre-moisten',
+        title: 'Pre-moisten sterile mix',
+        short: 'Use fine, peat-free seed compost dampened like a wrung-out sponge.',
+        detail:
+          'Dry seed mix repels water and floats tiny seeds away. Mix lukewarm water into a bowl of fine compost until squeezing a handful releases a drop or two — damp, never soggy.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: 'Fine sterile mix',
+            tone: 'good',
+            detail:
+              'Heavy garden soil compacts in small cells and can carry damping-off fungi that topple young stems.',
+          },
+          {
+            label: 'Damp, not soggy',
+            tone: 'neutral',
+            detail:
+              'Seeds need both oxygen and moisture to wake up; soaking cells pushes out vital air pockets.',
+          },
+        ],
+      },
+      {
+        id: 'sow-2x',
+        title: 'Follow the 2× depth rule',
+        short: 'Press seeds gently to twice their thickness; leave light-loving seeds on top.',
+        detail:
+          'A tiny lettuce or basil seed holds barely enough stored food to push through 3 mm of mix, while a plump pea or squash seed easily climbs from 2 cm down.',
+        seconds: 55,
+        tricky: true,
+        hotspots: [
+          {
+            label: '2× seed thickness',
+            tone: 'good',
+            detail:
+              'Too deep starves the sprout of energy before reaching sunlight; too shallow dries out quickly.',
+          },
+          {
+            label: 'Label every row',
+            tone: 'neutral',
+            detail:
+              'Many sprouts look identical when their first pair of seed leaves open.',
+          },
+        ],
+      },
+      {
+        id: 'dome-warmth',
+        title: 'Trap gentle warmth',
+        short: 'Cover the tray lightly with a vented dome until green loops appear.',
+        detail:
+          'Most vegetable seeds sprout fastest around 20–24°C. Once half the cells show green hooks, lift the dome immediately so trapped humidity does not rot soft stems.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: 'Remove dome once sprouted',
+            tone: 'warn',
+            detail:
+              'Leaving a humid lid over open seedlings triggers damping-off fungal collapse overnight.',
+          },
+          {
+            label: 'Gentle bottom warmth',
+            tone: 'good',
+            detail:
+              'Consistent soil warmth speeds germination by several days without baking the tray.',
+          },
+        ],
+      },
+      {
+        id: 'bright-light',
+        title: 'Give immediate bright light',
+        short: 'Move sprouted cells into bright light so stems stay short and stocky.',
+        detail:
+          'Weak windowsill light causes seedlings to stretch tall, pale, and floppy as they race toward the glass. Strong overhead light builds thick, resilient stems.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Bright close light',
+            tone: 'good',
+            detail:
+              'Turn trays a quarter-turn every morning if relying on a sunny window so sprouts grow straight.',
+          },
+          {
+            label: 'Avoid leggy stems',
+            tone: 'warn',
+            detail:
+              'Tall pale seedlings snap easily during transplanting and struggle to support heavy crops.',
+          },
+        ],
+      },
+      {
+        id: 'bottom-water',
+        title: 'Water from below',
+        short: 'Set the tray in shallow water for 10 minutes, then drain the excess.',
+        detail:
+          'Overhead streams flatten fragile stems and splash spores across soil. Bottom watering encourages roots to reach downward toward moisture and keeps leaves dry.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: 'Bottom soak tray',
+            tone: 'good',
+            detail:
+              'Capillary action pulls water evenly upward without washing away fine seed compost.',
+          },
+          {
+            label: 'Drain extra water',
+            tone: 'neutral',
+            detail:
+              'Never leave cells sitting in standing water for more than 15 minutes.',
+          },
+        ],
+      },
+      {
+        id: 'prick-out',
+        title: 'Handle by seed leaves',
+        short: 'Once true leaves appear, lift gently holding a leaf — never squeeze the stem.',
+        detail:
+          'A seedling can always grow another leaf if one tears, but a bruised stem kills the entire plant. Tease roots out with a wooden stick and harden off outdoors over a week.',
+        seconds: 60,
+        hotspots: [
+          {
+            label: 'Hold by a leaf',
+            tone: 'good',
+            detail:
+              'Pinching the delicate stem crushes the tiny water vessels feeding the whole seedling.',
+          },
+          {
+            label: 'Harden off slowly',
+            tone: 'neutral',
+            detail:
+              'Introduce outdoor sun and breeze gradually over 7 days before permanent planting.',
+          },
+        ],
+      },
+    ],
+    tips: [
+      {
+        type: 'why',
+        title: 'Cotyledons vs. true leaves',
+        text: 'The very first smooth leaves are food packs (cotyledons). Wait until the second, shaped pair of true leaves opens before potting on.',
+      },
+      {
+        type: 'mistake',
+        title: 'Overcrowding seedlings',
+        text: 'Sow 2–3 seeds per cell, then snip the weaker ones with scissors so the strongest seedling gets full root space.',
+      },
+      {
+        type: 'tip',
+        title: 'Gentle breeze strengthens stems',
+        text: 'Brushing your hand softly across trays once a day mimics wind and signals sprouts to build thicker stalks.',
+      },
+    ],
+    materials: [
+      { id: 'seeds', name: 'Fresh Seeds' },
+      { id: 'tray', name: 'Seed Cell Tray', note: '+ drain tray' },
+      { id: 'mix', name: 'Seed-Starting Mix' },
+      { id: 'dome', name: 'Clear Humidity Dome' },
+      { id: 'labels', name: 'Plant Labels' },
+    ],
+  },
+  {
+    id: 'propagating',
+    title: 'Propagating Cuttings',
+    plant: 'Cuttings',
+    level: 'Beginner',
+    summary:
+      'Multiply herbs, pothos, and softwood shrubs for free from a single stem. The entire secret lies right underneath a swollen leaf node.',
+    tricky: 'Cut cleanly 5 mm below a node and strip every leaf that would touch water.',
+    accentHex: '#1F7A68',
+    tintBg: '#E8F5F1',
+    steps: [
+      {
+        id: 'choose-stem',
+        title: 'Pick a healthy non-flowering stem',
+        short: 'Choose a firm green stem tip 10–12 cm long with no flower buds.',
+        detail:
+          'Flowering shoots send energy into petals instead of new roots. Look for flexible young growth on the outside of the mother plant, ideally clipped first thing in the morning.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: 'Non-flowering tip',
+            tone: 'good',
+            detail:
+              'Vegetative tips hold higher natural rooting hormones and establish far faster than blooming stems.',
+          },
+          {
+            label: 'Clean sterilized blade',
+            tone: 'neutral',
+            detail:
+              'A crisp cut heals cleanly without crushing soft stem fibers or spreading pathogens.',
+          },
+        ],
+      },
+      {
+        id: 'cut-below-node',
+        title: 'Cut cleanly below a node',
+        short: 'Slice at a gentle 45° angle just 5 mm below a leaf junction (node).',
+        detail:
+          'Roots emerge almost exclusively from the ring of meristem tissue at each node — not from bare stem sections between leaves. That clean angled cut boosts water uptake.',
+        seconds: 55,
+        tricky: true,
+        hotspots: [
+          {
+            label: 'Cut 5 mm below node',
+            tone: 'good',
+            detail:
+              'Roots burst directly from the swollen node tissue; leaving a long tail below it only invites rot.',
+          },
+          {
+            label: '45° angled slice',
+            tone: 'neutral',
+            detail:
+              'Exposes slightly more stem surface for steady hydration while roots form.',
+          },
+        ],
+      },
+      {
+        id: 'strip-lowers',
+        title: 'Strip submerged leaves',
+        short: 'Pinch off lower leaves so only 2–3 top leaves remain above the water line.',
+        detail:
+          'Leaves submerged underwater decay rapidly and foul the jar with bacteria. Fewer top leaves also reduce moisture loss while the cutting has no roots yet.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Keep 2–3 top leaves',
+            tone: 'good',
+            detail:
+              'Just enough leaf surface to photosynthesize energy for brand-new root growth.',
+          },
+          {
+            label: 'No leaves underwater',
+            tone: 'warn',
+            detail:
+              'Wet submerged foliage turns slimy fast and clogs the vascular cut end.',
+          },
+        ],
+      },
+      {
+        id: 'glass-setup',
+        title: 'Root in fresh water or perlite',
+        short: 'Stand the bare node in a clear glass of clean room-temperature water.',
+        detail:
+          'A clear jar lets you watch tiny white root nubs emerge day by day. Swap water every 3–5 days to keep dissolved oxygen high and prevent slimy buildup.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: 'Node submerged in water',
+            tone: 'good',
+            detail:
+              'Keep the water level just covering the lowest bare node — refresh twice a week.',
+          },
+          {
+            label: 'Bright indirect light',
+            tone: 'neutral',
+            detail:
+              'Hot direct sun cooks cuttings inside glass jars; bright filtered light is ideal.',
+          },
+        ],
+      },
+      {
+        id: 'wait-for-roots',
+        title: 'Wait for 3–5 cm roots',
+        short: 'Give cuttings 2–3 weeks until multiple white roots branch sideways.',
+        detail:
+          'Moving too early shocks the cutting; waiting too long makes water roots brittle and slow to adapt to potting soil. Aim for crisp roots about the length of a thumb.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: '3–5 cm white roots',
+            tone: 'good',
+            detail:
+              'Branching secondary roots adjust much more smoothly when transplanted into airy compost.',
+          },
+          {
+            label: 'Change stale water',
+            tone: 'neutral',
+            detail:
+              'Cloudy water signals low oxygen; rinse the glass gently when refilling.',
+          },
+        ],
+      },
+      {
+        id: 'pot-up-softly',
+        title: 'Transition into airy mix',
+        short: 'Tuck rooted cutting into moist potting mix and keep lightly damp the first week.',
+        detail:
+          'Water-grown roots are accustomed to constant moisture. Gently settle loose mix around them without packing tight, and keep out of harsh midday sun until new top shoots unfold.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Airy moist compost',
+            tone: 'good',
+            detail:
+              'Light perlite-rich mix prevents smothering tender new roots during transition.',
+          },
+          {
+            label: 'Shade first 5 days',
+            tone: 'neutral',
+            detail:
+              'Helps new roots settle in comfortably before taking full sun.',
+          },
+        ],
+      },
+    ],
+    tips: [
+      {
+        type: 'why',
+        title: 'Why nodes sprout roots',
+        text: 'Nodes store concentrated growth cells (meristems) and natural auxins that can quickly switch from making leaves into forming crisp white roots.',
+      },
+      {
+        type: 'mistake',
+        title: 'Letting jars go cloudy',
+        text: 'Stagnant water suffocates emerging roots. Top off and swap with fresh room-temp water every few days.',
+      },
+      {
+        type: 'tip',
+        title: 'Great starter plants',
+        text: 'Basil, mint, rosemary, coleus, pothos, and willow root reliably in clear water in 10–21 days.',
+      },
+    ],
+    materials: [
+      { id: 'mother', name: 'Healthy Parent Plant' },
+      { id: 'snips', name: 'Clean Sharp Snips' },
+      { id: 'jar', name: 'Clear Glass Jar' },
+      { id: 'water', name: 'Room-Temp Water' },
+      { id: 'mix', name: 'Potting Mix', note: '(for potting up)' },
+    ],
+  },
+  {
+    id: 'grafting',
+    title: 'Stem Grafting Basics',
+    plant: 'Graft',
+    level: 'Intermediate',
+    summary:
+      'Join a prized fruiting shoot (scion) onto a tough, disease-resistant base (rootstock). Align the thin green cambium layers tightly so they fuse into one plant.',
+    tricky: 'Match the green cambium rings — not just the outer bark — and wrap snugly.',
+    accentHex: '#8C5228',
+    tintBg: '#F6EDE6',
+    steps: [
+      {
+        id: 'match-stems',
+        title: 'Match stem thicknesses',
+        short: 'Select compatible rootstock and scion stems with nearly identical diameters.',
+        detail:
+          'Matching plants from the same botanical family (like tomato onto resistant tomato rootstock, or citrus onto citrus) ensures vascular sap tubes line up and fuse smoothly.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Equal stem thickness',
+            tone: 'good',
+            detail:
+              'When diameters match cleanly, the living cambium ring meets all the way around both sides.',
+          },
+          {
+            label: 'Compatible species',
+            tone: 'neutral',
+            detail:
+              'Unrelated plant families reject grafts; always pair closely related crops or cultivars.',
+          },
+        ],
+      },
+      {
+        id: 'clean-blade',
+        title: 'Sanitize your grafting knife',
+        short: 'Wipe the blade with rubbing alcohol and let it air-dry before every cut.',
+        detail:
+          'Cleanliness is everything when opening living stem tissue. Even minor dirt or sap transferred between plants can introduce infection that blocks union healing.',
+        seconds: 40,
+        hotspots: [
+          {
+            label: 'Razor-sharp clean blade',
+            tone: 'good',
+            detail:
+              'A dull blade crushes delicate vascular cells; one swift stroke yields a flat, glass-smooth join.',
+          },
+          {
+            label: 'Keep hands clear',
+            tone: 'warn',
+            detail:
+              'Always slice away from your fingers on a clean wooden surface or cutting board.',
+          },
+        ],
+      },
+      {
+        id: 'matching-cuts',
+        title: 'Make matching diagonal cuts',
+        short: 'Slice both stems at the same crisp 30–45° bevel so the faces sit completely flat.',
+        detail:
+          'A long diagonal bevel multiplies surface contact compared with a straight horizontal cut, giving sap vessels far more area to reconnect into one continuous pipeline.',
+        seconds: 60,
+        hotspots: [
+          {
+            label: 'Flat matching 45° bevels',
+            tone: 'good',
+            detail:
+              'Test the fit lightly — zero light should shine through the gap when held together.',
+          },
+          {
+            label: 'Work quickly',
+            tone: 'neutral',
+            detail:
+              'Freshly sliced cells dry within minutes; keep scion bases cool and shaded until joined.',
+          },
+        ],
+      },
+      {
+        id: 'align-cambium',
+        title: 'Align the green cambium ring',
+        short: 'Press the two bevels flush so the thin green layer just under the bark touches.',
+        detail:
+          'That thin green ring (cambium) is the only living layer capable of generating callus and fusing the stems. If diameters differ slightly, line up one side perfectly rather than centering both.',
+        seconds: 65,
+        tricky: true,
+        hotspots: [
+          {
+            label: 'Cambium-to-cambium contact',
+            tone: 'good',
+            detail:
+              'Align at least one outer green edge tightly so healing callus cells bridge directly across.',
+          },
+          {
+            label: 'Never leave air gaps',
+            tone: 'warn',
+            detail:
+              'Air pockets inside the union dry out cells and cause the graft to snap or fail.',
+          },
+        ],
+      },
+      {
+        id: 'wrap-union',
+        title: 'Wrap tightly & seal moisture',
+        short: 'Bind the union firmly with grafting tape or a silicone clip to block air and water.',
+        detail:
+          'Firm steady pressure holds the cambium layers locked while callus tissue welds the join. Avoid over-crushing soft herbaceous stems; seal exposed cuts cleanly against drying.',
+        seconds: 55,
+        hotspots: [
+          {
+            label: 'Snug grafting tape wrap',
+            tone: 'good',
+            detail:
+              'Overlapping wraps keep rain out and hold tension steady until the scar knits solid.',
+          },
+          {
+            label: 'Pinch rootstock shoots',
+            tone: 'neutral',
+            detail:
+              'Remove any sprouts popping up below the graft union so all energy goes to the scion.',
+          },
+        ],
+      },
+      {
+        id: 'heal-in-shade',
+        title: 'Heal in warm shade',
+        short: 'Rest the newly grafted plant in warm humid shade for 7–10 days before hardening off.',
+        detail:
+          'Direct sun pulls water out of the top leaves faster than the healing joint can supply it. Once fresh new leaves push from the scion, gradually reintroduce daylight and loosen the wrap.',
+        seconds: 55,
+        hotspots: [
+          {
+            label: 'Humid healing shade',
+            tone: 'good',
+            detail:
+              'Reduces wilting stress during the critical first week while sap vessels fuse.',
+          },
+          {
+            label: 'Loosen wrap after knitting',
+            tone: 'warn',
+            detail:
+              'Remove non-degrading tape once healed so it does not girdle the thickening stem.',
+          },
+        ],
+      },
+    ],
+    tips: [
+      {
+        type: 'why',
+        title: 'Why growers graft crops',
+        text: 'Grafting pairs delicious heritage varieties with rootstocks bred for strong vigor, drought tolerance, and resistance to soil-borne wilt.',
+      },
+      {
+        type: 'mistake',
+        title: 'Centering mismatched stems',
+        text: 'If one stem is wider than the other, centering puts neither cambium edge in contact. Always flush-align one side perfectly.',
+      },
+      {
+        type: 'tip',
+        title: 'Practice on spare twigs first',
+        text: 'Before cutting a prized plant, make ten practice diagonal slices on prunings until every bevel looks flat and repeatable.',
+      },
+    ],
+    materials: [
+      { id: 'rootstock', name: 'Rootstock Plant', note: '(vigorous base)' },
+      { id: 'scion', name: 'Scion Cutting', note: '(desired variety)' },
+      { id: 'knife', name: 'Grafting Knife', note: '+ alcohol wipe' },
+      { id: 'tape', name: 'Grafting Tape', note: 'or silicone clip' },
+      { id: 'dome', name: 'Humidity Cover' },
     ],
   },
 ];

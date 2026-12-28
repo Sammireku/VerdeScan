@@ -157,6 +157,44 @@ export function LessonPlantIcon({
           <path d="M32 27 Q40 14 45 16 Q39 21 34 27" fill="#468A3A" />
         </svg>
       );
+    case 'seed_starting':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path d="M10 38 L54 38 L50 53 L14 53 Z" fill="#8E7255" />
+          <rect x="8" y="34" width="48" height="5" rx="2" fill="#A68868" />
+          <line x1="25" y1="38" x2="25" y2="53" stroke="#755A40" strokeWidth="1.4" />
+          <line x1="39" y1="38" x2="39" y2="53" stroke="#755A40" strokeWidth="1.4" />
+          <ellipse cx="18" cy="34" rx="2.8" ry="1.8" fill="#E3CE9E" />
+          <path d="M32 34 L32 22" stroke="#4D8A38" strokeWidth="2.4" strokeLinecap="round" />
+          <ellipse cx="27" cy="21" rx="5.5" ry="3.2" transform="rotate(-22 27 21)" fill="#62A846" />
+          <ellipse cx="37" cy="21" rx="5.5" ry="3.2" transform="rotate(22 37 21)" fill="#529639" />
+          <path d="M46 34 Q46 25 49 21" stroke="#4D8A38" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          <circle cx="49" cy="20" r="2.6" fill="#7CC45A" />
+        </svg>
+      );
+    case 'propagating':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <rect x="19" y="29" width="26" height="27" rx="5" fill="#DCECF4" stroke="#85AEC0" strokeWidth="1.6" />
+          <rect x="21" y="36" width="22" height="18" rx="3" fill="#89C7E2" opacity="0.72" />
+          <path d="M32 42 L32 14" stroke="#2D784F" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="32" cy="40" r="2.6" fill="#469669" />
+          <path d="M32 40 Q25 46 26 51 M32 40 Q38 45 38 51 M32 41 Q31 48 33 53" stroke="#F4EBDC" strokeWidth="2" fill="none" strokeLinecap="round" />
+          <ellipse cx="24" cy="22" rx="8.5" ry="4.5" transform="rotate(-24 24 22)" fill="#3E915E" />
+          <ellipse cx="40" cy="20" rx="8.5" ry="4.5" transform="rotate(24 40 20)" fill="#317D4F" />
+        </svg>
+      );
+    case 'grafting':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path d="M27 56 L27 32 L37 26 L37 56 Z" fill="#8C623D" />
+          <path d="M27 31 L37 25 L37 12 L27 12 Z" fill="#5D873B" />
+          <line x1="25" y1="33" x2="39" y2="24" stroke="#E8F5C8" strokeWidth="2.4" strokeLinecap="round" />
+          <rect x="23" y="25" width="18" height="9" rx="2.5" fill="#F2E4C8" stroke="#C7B28A" strokeWidth="1.2" opacity="0.92" />
+          <ellipse cx="21" cy="15" rx="7" ry="3.8" transform="rotate(-22 21 15)" fill="#54913B" />
+          <ellipse cx="43" cy="14" rx="7" ry="3.8" transform="rotate(22 43 14)" fill="#66A649" />
+        </svg>
+      );
   }
 }
 
@@ -314,7 +352,8 @@ export function PottingCutawayDiagram({
       lessonId === 'strawberries' ||
       lessonId === 'peppers' ||
       lessonId === 'basil' ||
-      lessonId === 'carrots'
+      lessonId === 'carrots' ||
+      lessonId === 'seed_starting'
     ? 'full_sun'
     : 'bright_indirect';
 
@@ -1184,6 +1223,165 @@ export function PottingCutawayDiagram({
               {showLabels && !isSim && s === 4 && (
                 <text x="16" y="106" fontSize="9" fill="#1B663E" fontWeight="700">
                   4–5 cm apart →
+                </text>
+              )}
+            </g>
+          );
+        })()}
+
+        {/* ===================== SEED STARTING ===================== */}
+        {lessonId === 'seed_starting' && (() => {
+          const showDome = (!sim && s === 2) || (sim ? sim.prepDone && simDays < 6 : false);
+          const grow = sim ? Math.max(0.25, Math.min(1, 0.35 + simDays / 18)) : s === 0 ? 0 : s === 1 ? 0.15 : s === 2 ? 0.38 : s === 3 ? 0.65 : s === 4 ? 0.84 : 1;
+
+          return (
+            <g>
+              {/* Multi-cell peat tray */}
+              <path d="M 52 138 L 268 138 L 256 190 L 64 190 Z" fill="#9A7C5C" stroke="#755A3E" strokeWidth="1.5" />
+              <rect x="46" y="132" width="228" height="8" rx="2.5" fill="#B19272" stroke="#755A3E" strokeWidth="1.2" />
+              <rect x="64" y="142" width="54" height="44" rx="2" fill="#5A402A" />
+              <rect x="133" y="142" width="54" height="44" rx="2" fill="#5A402A" />
+              <rect x="202" y="142" width="54" height="44" rx="2" fill="#5A402A" />
+              {renderSoilTexture(66, 144, 50, 40, 'potting_mix')}
+              {renderSoilTexture(135, 144, 50, 40, 'potting_mix')}
+              {renderSoilTexture(204, 144, 50, 40, 'potting_mix')}
+
+              {/* Bottom watering tray */}
+              {((!sim && s === 4) || sim?.watering === 'base_deep') && (
+                <rect x="52" y="182" width="216" height="10" rx="2" fill="#60A5FA" opacity="0.5" />
+              )}
+
+              {/* Seeds & Sprouts in 3 cells */}
+              {[91, 160, 229].map((cx, i) => (
+                <g key={i}>
+                  {s === 1 && !sim ? (
+                    <ellipse cx={cx} cy={148 + i * 2} rx="5" ry="3.2" fill="#E3CE9E" />
+                  ) : grow > 0.1 ? (
+                    <g>
+                      <line x1={cx} y1="142" x2={cx} y2={142 - 36 * grow} stroke="#4D8A38" strokeWidth="3.2" strokeLinecap="round" />
+                      {grow >= 0.35 && (
+                        <>
+                          <ellipse cx={cx - 10 * grow} cy={142 - 36 * grow} rx={11 * grow} ry={5.5 * grow} transform={`rotate(-20 ${cx - 10 * grow} ${142 - 36 * grow})`} fill="#62A846" />
+                          <ellipse cx={cx + 10 * grow} cy={142 - 36 * grow} rx={11 * grow} ry={5.5 * grow} transform={`rotate(20 ${cx + 10 * grow} ${142 - 36 * grow})`} fill="#509438" />
+                        </>
+                      )}
+                      {grow >= 0.72 && (
+                        <ellipse cx={cx} cy={142 - 48 * grow} rx="6" ry="8" fill="#77BE58" />
+                      )}
+                    </g>
+                  ) : null}
+                </g>
+              ))}
+
+              {/* Clear Humidity Dome */}
+              {showDome && (
+                <path d="M 48 134 C 48 72, 272 72, 272 134 Z" fill="#DCEEF5" fillOpacity="0.42" stroke="#8EB7C8" strokeWidth="1.6" />
+              )}
+            </g>
+          );
+        })()}
+
+        {/* ===================== PROPAGATING CUTTINGS ===================== */}
+        {lessonId === 'propagating' && (() => {
+          const inSoil = sim ? sim.potType !== 'glass_jar' : s >= 5;
+          const showRoots = sim ? simDays >= 8 && health !== 'failing' : s >= 4;
+          const leavesTrimmed = sim ? sim.prepDone : s >= 2;
+
+          return (
+            <g>
+              {inSoil ? (
+                <>
+                  <path d="M 96 108 L 224 108 L 213 192 L 107 192 Z" fill={potFill} stroke={potStroke} strokeWidth="1.5" />
+                  <rect x="91" y="102" width="138" height="10" rx="3" fill={potRimFill} stroke={potStroke} strokeWidth="1.2" />
+                  <g clipPath="url(#pot-cavity-std)">
+                    <rect x="100" y="122" width="120" height="70" fill="#5A412D" />
+                    {renderSoilTexture(102, 122, 116, 68, 'potting_mix')}
+                  </g>
+                </>
+              ) : (
+                <>
+                  <rect x="120" y="106" width="80" height="86" rx="6" fill="#E3F0F5" stroke="#85AEC0" strokeWidth="1.8" />
+                  <g clipPath="url(#glass-jar-clip)">
+                    <rect x="120" y="132" width="80" height="60" fill="#7DC4E0" opacity="0.58" />
+                    <line x1="122" y1="132" x2="198" y2="132" stroke="#FFFFFF" strokeWidth="1.4" opacity="0.7" />
+                  </g>
+                </>
+              )}
+
+              {/* Cutting Stem & Node */}
+              <line x1="160" y1="158" x2="160" y2="60" stroke="#2D784F" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="160" cy="146" r="4.5" fill="#469669" stroke="#215B3A" strokeWidth="1.2" />
+
+              {/* Lower leaves if not stripped */}
+              {!leavesTrimmed && (
+                <g opacity="0.65">
+                  <ellipse cx="138" cy="140" rx="14" ry="6" transform="rotate(-14 138 140)" fill="#5C8758" />
+                  <ellipse cx="182" cy="140" rx="14" ry="6" transform="rotate(14 182 140)" fill="#5C8758" />
+                </g>
+              )}
+
+              {/* Top Kept Leaves */}
+              <ellipse cx="134" cy="74" rx="18" ry="8.5" transform="rotate(-24 134 74)" fill="#3E915E" />
+              <ellipse cx="186" cy="72" rx="18" ry="8.5" transform="rotate(24 186 72)" fill="#317D4F" />
+              <ellipse cx="160" cy="54" rx="9" ry="12" fill="#4FA770" />
+
+              {/* Crisp White Node Roots */}
+              {showRoots && (
+                <g stroke={hasRot ? '#5B4030' : '#F4EBDC'} strokeWidth="2.4" fill="none" strokeLinecap="round">
+                  <path d="M 158 146 Q 140 160 134 178" />
+                  <path d="M 160 148 Q 156 168 158 184" />
+                  <path d="M 162 146 Q 180 162 186 178" />
+                </g>
+              )}
+              {showLabels && !sim && s === 1 && (
+                <text x="22" y="148" fontSize="9" fill="#1B663E" fontWeight="700">
+                  Cut below node →
+                </text>
+              )}
+            </g>
+          );
+        })()}
+
+        {/* ===================== GRAFTING ===================== */}
+        {lessonId === 'grafting' && (() => {
+          const isWrapped = sim ? sim.prepDone : s >= 4;
+          const isJoined = (!sim && s >= 3) || Boolean(sim);
+          const scionShift = isJoined ? 0 : -14;
+
+          return (
+            <g>
+              {/* Potted Rootstock Base */}
+              <path d="M 96 126 L 224 126 L 213 192 L 107 192 Z" fill={potFill} stroke={potStroke} strokeWidth="1.5" />
+              <rect x="91" y="120" width="138" height="10" rx="3" fill={potRimFill} stroke={potStroke} strokeWidth="1.2" />
+              <g clipPath="url(#pot-cavity-std)">
+                <rect x="100" y="132" width="120" height="60" fill="#5A412D" />
+                {renderSoilTexture(102, 132, 116, 58, 'potting_mix')}
+              </g>
+
+              {/* Woody Rootstock Stem with 45° top bevel */}
+              <path d="M 149 144 L 149 98 L 171 80 L 171 144 Z" fill="#8C623D" stroke="#624227" strokeWidth="1.3" />
+              {/* Thin Green Cambium Line */}
+              <line x1="150" y1="97" x2="170" y2="81" stroke="#A3E635" strokeWidth="2.8" />
+
+              {/* Scion Upper Stem with matching bevel */}
+              <g transform={`translate(0, ${scionShift})`}>
+                <path d="M 149 96 L 171 78 L 171 38 L 149 38 Z" fill="#558438" stroke="#365A21" strokeWidth="1.3" />
+                <ellipse cx="132" cy="48" rx="16" ry="7.5" transform="rotate(-22 132 48)" fill="#58963D" />
+                <ellipse cx="188" cy="46" rx="16" ry="7.5" transform="rotate(22 188 46)" fill="#66A649" />
+              </g>
+
+              {/* Snug Grafting Tape Wrap */}
+              {isWrapped && (
+                <g>
+                  <rect x="142" y="76" width="36" height="24" rx="5" fill="#F2E4C8" stroke="#C7B28A" strokeWidth="1.5" opacity="0.94" />
+                  <line x1="143" y1="84" x2="177" y2="84" stroke="#D5C09A" strokeWidth="1.2" />
+                  <line x1="143" y1="92" x2="177" y2="92" stroke="#D5C09A" strokeWidth="1.2" />
+                </g>
+              )}
+
+              {showLabels && !sim && s === 3 && (
+                <text x="16" y="88" fontSize="9" fill="#1B663E" fontWeight="700">
+                  Align green ring →
                 </text>
               )}
             </g>

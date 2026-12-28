@@ -52,6 +52,8 @@ export interface PottingBench3DStageProps {
   fullScreen?: boolean;
   /** Bottom pixel height reserved for an overlaid thumb dock in fullScreen mode */
   bottomSafePx?: number;
+  /** Called once when the first 3D frame finishes rendering (or immediately on 2D fallback) */
+  onReady?: () => void;
   className?: string;
 }
 
@@ -156,6 +158,16 @@ function getCameraPreset(
       if (stepIndex === 3) return { pos: [-0.12, 2.08, 4.75], target: [0, 0.88, 0] };
       if (stepIndex === 4) return { pos: [0.14, 1.62, 4.65], target: [0, 0.94, 0] };
       return { pos: [0.16, 1.72, 4.95], target: [0, 0.86, 0] };
+    case 'seed_starting':
+      if (stepIndex === 1) return { pos: [0.15, 2.45, 4.1], target: [0, 0.46, 0] };
+      if (stepIndex === 2) return { pos: [-0.25, 2.15, 4.55], target: [0, 0.62, 0] };
+      return { pos: [0.22, 2.25, 4.65], target: [0, 0.56, 0] };
+    case 'propagating':
+      if (stepIndex === 1 || stepIndex === 3) return { pos: [0.18, 1.56, 4.45], target: [0, 0.92, 0] };
+      return { pos: [0.28, 1.88, 4.95], target: [0, 0.98, 0] };
+    case 'grafting':
+      if (stepIndex === 2 || stepIndex === 3) return { pos: [0.12, 1.72, 3.85], target: [0, 1.48, 0] };
+      return { pos: [0.24, 1.98, 4.95], target: [0, 1.28, 0] };
   }
 }
 
@@ -211,6 +223,18 @@ function getHotspotAnchors(
     'carrots-4': [
       { pos: [-0.28, 1.18, 0.24], side: 'left' },
       { pos: [0.28, 1.18, 0.24], side: 'right' },
+    ],
+    'seed_starting-1': [
+      { pos: [-0.36, 0.56, 0.12], side: 'left' },
+      { pos: [0.36, 0.58, 0.12], side: 'right' },
+    ],
+    'propagating-1': [
+      { pos: [0.02, 0.78, 0.08], side: 'left' },
+      { pos: [0.02, 0.58, 0.08], side: 'right' },
+    ],
+    'grafting-3': [
+      { pos: [0.0, 1.48, 0.14], side: 'right' },
+      { pos: [-0.08, 1.42, 0.14], side: 'left' },
     ],
   };
 
@@ -520,6 +544,7 @@ export function PottingBench3DStage({
   isTricky = false,
   fullScreen = false,
   bottomSafePx = 0,
+  onReady,
   className = '',
 }: PottingBench3DStageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -547,6 +572,7 @@ export function PottingBench3DStage({
     fullScreen,
     bottomSafePx,
     expandedHotspotIdx,
+    onReady,
   });
   propsRef.current = {
     lessonId,
@@ -557,6 +583,7 @@ export function PottingBench3DStage({
     fullScreen,
     bottomSafePx,
     expandedHotspotIdx,
+    onReady,
   };
 
   const activePresetKey = `${lessonId}-${sim ? 'sim' : stepIndex}-${fullScreen ? 'fs' : 'card'}`;
@@ -573,6 +600,7 @@ export function PottingBench3DStage({
         testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
       if (!gl) {
         setWebglFailed(true);
+        propsRef.current.onReady?.();
         return;
       }
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
@@ -587,6 +615,7 @@ export function PottingBench3DStage({
       }
     } catch {
       setWebglFailed(true);
+      propsRef.current.onReady?.();
       return;
     }
 
@@ -599,6 +628,7 @@ export function PottingBench3DStage({
       });
     } catch {
       setWebglFailed(true);
+      propsRef.current.onReady?.();
       return;
     }
 
@@ -765,6 +795,9 @@ export function PottingBench3DStage({
       peppers: createSeedPacketTexture('Pepper', maxAniso),
       basil: createSeedPacketTexture('Basil', maxAniso),
       carrots: createSeedPacketTexture('Carrot', maxAniso),
+      seed_starting: createSeedPacketTexture('Seeds', maxAniso),
+      propagating: createSeedPacketTexture('Cuttings', maxAniso),
+      grafting: createSeedPacketTexture('Grafting', maxAniso),
     };
 
     const mediumTexCache: Record<
@@ -1876,6 +1909,138 @@ export function PottingBench3DStage({
     });
     potRig.add(carrotGroup);
 
+    // ==================== 10. SEED STARTING MODEL ====================
+    const seedStartGroup = new THREE.Group();
+    const ssSprouts: THREE.Group[] = [];
+    const ssSeedMat = new THREE.MeshStandardMaterial({ color: '#E3CE9E', roughness: 0.72 });
+    const ssDome = new THREE.Mesh(
+      new THREE.SphereGeometry(1.18, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshPhysicalMaterial({
+        color: '#DCEEF5',
+        roughness: 0.1,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    ssDome.scale.set(1.02, 0.56, 0.92);
+    ssDome.position.y = 0.04;
+    seedStartGroup.add(ssDome);
+
+    [-0.58, 0, 0.58].forEach((sx, idx) => {
+      const cell = new THREE.Group();
+      const seedDot = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), ssSeedMat);
+      seedDot.scale.set(1.3, 0.65, 0.9);
+      seedDot.position.y = 0.04;
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.52, 8), stemMat);
+      stalk.position.y = 0.26;
+      const l1 = makeLeaf(0.24, 0.13, leafMat, 0.02);
+      l1.position.set(-0.08, 0.48, 0);
+      l1.rotation.set(-0.25, Math.PI, -0.35);
+      const l2 = makeLeaf(0.24, 0.13, leafDarkMat, 0.02);
+      l2.position.set(0.08, 0.48, 0);
+      l2.rotation.set(-0.25, 0, -0.35);
+      const sprout = new THREE.Group();
+      sprout.add(stalk, l1, l2);
+      sprout.position.set(sx, 0, idx % 2 === 0 ? 0.1 : -0.08);
+      cell.add(seedDot, sprout);
+      cell.userData = { seedDot, sprout };
+      ssSprouts.push(cell);
+      seedStartGroup.add(cell);
+    });
+    potRig.add(seedStartGroup);
+
+    // ==================== 11. PROPAGATING CUTTINGS MODEL ====================
+    const propGroup = new THREE.Group();
+    const propStem = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 1.38, 10), stemMat);
+    propStem.position.y = 0.14;
+    propGroup.add(propStem);
+    const propNode = new THREE.Mesh(
+      new THREE.SphereGeometry(0.072, 12, 10),
+      new THREE.MeshStandardMaterial({ color: '#469669', roughness: 0.6 })
+    );
+    propNode.position.y = -0.34;
+    propGroup.add(propNode);
+
+    const propLowerLeaves = new THREE.Group();
+    [-1, 1].forEach((side) => {
+      const lf = makeLeaf(0.32, 0.18, leafDarkMat, 0.02);
+      lf.position.set(side * 0.12, -0.22, 0);
+      lf.rotation.set(-0.2, side < 0 ? Math.PI : 0, -0.25);
+      propLowerLeaves.add(lf);
+    });
+    propGroup.add(propLowerLeaves);
+
+    [-1, 1].forEach((side) => {
+      const topLf = makeLeaf(0.42, 0.24, leafMat, 0.03);
+      topLf.position.set(side * 0.1, 0.68, 0.04);
+      topLf.rotation.set(-0.32, side < 0 ? Math.PI : 0, -0.45);
+      propGroup.add(topLf);
+    });
+    const propTopTip = makeLeaf(0.28, 0.16, leafMat, 0.02);
+    propTopTip.position.set(0, 0.86, 0.04);
+    propTopTip.rotation.set(-0.95, 0, 0);
+    propGroup.add(propTopTip);
+
+    const propRoots = new THREE.Group();
+    const propRootMat = new THREE.MeshStandardMaterial({ color: '#F3E9D8', roughness: 0.85 });
+    [
+      [-0.24, -0.68, 0.12],
+      [0.02, -0.78, -0.06],
+      [0.26, -0.66, 0.08],
+      [-0.12, -0.72, -0.18],
+    ].forEach(([rx, ry, rz]) => {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.34, 0),
+        new THREE.Vector3(rx * 0.55, -0.52, rz * 0.5),
+        new THREE.Vector3(rx, ry, rz),
+      ]);
+      propRoots.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.018, 6, false), propRootMat));
+    });
+    propGroup.add(propRoots);
+    potRig.add(propGroup);
+
+    // ==================== 12. STEM GRAFTING MODEL ====================
+    const graftGroup = new THREE.Group();
+    const rootstockMat = new THREE.MeshStandardMaterial({ color: '#8C623D', roughness: 0.78 });
+    const scionMat = new THREE.MeshStandardMaterial({ color: '#558438', roughness: 0.62 });
+    const cambiumMat = new THREE.MeshStandardMaterial({
+      color: '#A3E635',
+      roughness: 0.4,
+      emissive: '#4D7C0F',
+      emissiveIntensity: 0.25,
+    });
+    const tapeMat = new THREE.MeshStandardMaterial({ color: '#F2E4C8', roughness: 0.76 });
+
+    const gRootstock = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.88, 14), rootstockMat);
+    gRootstock.position.y = 0.02;
+    gRootstock.castShadow = true;
+    graftGroup.add(gRootstock);
+
+    const gCambium = new THREE.Mesh(new THREE.CylinderGeometry(0.116, 0.116, 0.065, 16), cambiumMat);
+    gCambium.position.y = 0.44;
+    gCambium.rotation.z = 0.54;
+    graftGroup.add(gCambium);
+
+    const gScionGroup = new THREE.Group();
+    const gScionStem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.78, 14), scionMat);
+    gScionStem.position.y = 0.84;
+    gScionStem.castShadow = true;
+    gScionGroup.add(gScionStem);
+    [-1, 1].forEach((side) => {
+      const lf = makeLeaf(0.4, 0.22, leafMat, 0.02);
+      lf.position.set(side * 0.14, 1.16, 0);
+      lf.rotation.set(-0.26, side < 0 ? Math.PI : 0, -0.35);
+      gScionGroup.add(lf);
+    });
+    graftGroup.add(gScionGroup);
+
+    const gTape = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.132, 0.36, 16), tapeMat);
+    gTape.position.y = 0.44;
+    graftGroup.add(gTape);
+    potRig.add(graftGroup);
+
     // Subtle mist/drain droplets
     const dropsGroup = new THREE.Group();
     const dropMat = new THREE.MeshStandardMaterial({ color: '#5BA9E6', transparent: true, opacity: 0.82 });
@@ -1890,6 +2055,7 @@ export function PottingBench3DStage({
     // Animation loop
     let rafId = 0;
     let disposed = false;
+    let didSignalReady = false;
     let lastTime = performance.now();
     let elapsed = 0;
     let lastResetToken = resetReqRef.current;
@@ -2117,7 +2283,8 @@ export function PottingBench3DStage({
           (id === 'basil' && s >= 4));
       const useJar =
         (id === 'avocado' && (isSim ? simState?.potType === 'glass_jar' : s < 6)) ||
-        (id === 'strawberries' && !isSim && s === 1);
+        (id === 'strawberries' && !isSim && s === 1) ||
+        (id === 'propagating' && (isSim ? simState?.potType === 'glass_jar' : s < 5));
       const useClear =
         !useJar && (simState?.potType === 'clear_slotted' || (!isSim && id === 'orchids' && s >= 4));
       const useWide =
@@ -2125,7 +2292,9 @@ export function PottingBench3DStage({
         !useClear &&
         (simState?.potType === 'wide_pot' || (!isSim && (id === 'strawberries' || id === 'basil')));
       const useTray =
-        !useJar && !useClear && (simState?.potType === 'shallow_tray' || (!isSim && id === 'succulents'));
+        !useJar &&
+        !useClear &&
+        (simState?.potType === 'shallow_tray' || (!isSim && (id === 'succulents' || id === 'seed_starting')));
 
       vesselJar.visible = useJar;
       vesselClear.visible = useClear;
@@ -2232,6 +2401,9 @@ export function PottingBench3DStage({
       pepperGroup.visible = id === 'peppers' && (isSim || s >= 2);
       basilGroup.visible = id === 'basil';
       carrotGroup.visible = id === 'carrots' && (isSim || s >= 2);
+      seedStartGroup.visible = id === 'seed_starting';
+      propGroup.visible = id === 'propagating';
+      graftGroup.visible = id === 'grafting';
 
       const breeze =
         Math.sin(elapsed * 1.35) * 0.02 + Math.sin(elapsed * 2.75 + 0.8) * 0.008;
@@ -2345,9 +2517,44 @@ export function PottingBench3DStage({
         });
       }
 
-      // Mist droplets when misting succulents or germinating carrots
+      if (id === 'seed_starting') {
+        seedStartGroup.position.y = THREE.MathUtils.damp(seedStartGroup.position.y, 0.44, 5, dt);
+        ssDome.visible = (!isSim && s === 2) || (isSim && Boolean(simState?.prepDone) && simDays < 6);
+        const sproutScale = isSim
+          ? Math.max(0.18, Math.min(1.05, 0.28 + simDays / 16))
+          : s <= 1
+          ? 0.01
+          : s === 2
+          ? 0.42
+          : s === 3
+          ? 0.72
+          : 1.0;
+        ssSprouts.forEach((cell) => {
+          const sp = cell.userData.sprout as THREE.Group;
+          sp.visible = sproutScale > 0.08;
+          sp.scale.setScalar(THREE.MathUtils.damp(sp.scale.x, Math.max(0.08, sproutScale), 4.5, dt));
+          sp.rotation.z = breeze * 1.1;
+        });
+      }
+
+      if (id === 'propagating') {
+        propGroup.position.y = THREE.MathUtils.damp(propGroup.position.y, useJar ? 0.92 : 1.08, 5, dt);
+        propGroup.rotation.z = breeze * 0.8;
+        propLowerLeaves.visible = isSim ? !simState?.prepDone : s < 2;
+        propRoots.visible = isSim ? simDays >= 8 && health !== 'failing' : s >= 4;
+      }
+
+      if (id === 'grafting') {
+        graftGroup.position.y = THREE.MathUtils.damp(graftGroup.position.y, 1.06, 5, dt);
+        const joined = isSim ? true : s >= 3;
+        gScionGroup.position.y = THREE.MathUtils.damp(gScionGroup.position.y, joined ? 0.0 : 0.26, 5, dt);
+        gTape.visible = isSim ? Boolean(simState?.prepDone) : s >= 4;
+        gScionGroup.rotation.z = breeze * 0.65;
+      }
+
+      // Mist droplets when misting succulents, carrots, or seed trays
       const showMist =
-        (!isSim && ((id === 'succulents' && s === 5) || (id === 'carrots' && s === 3))) ||
+        (!isSim && ((id === 'succulents' && s === 5) || (id === 'carrots' && s === 3) || (id === 'seed_starting' && s === 4))) ||
         (isSim && simState?.watering === 'mist');
       dropsGroup.visible = showMist;
       if (showMist) {
@@ -2359,6 +2566,10 @@ export function PottingBench3DStage({
       }
 
       renderer.render(scene, camera);
+      if (!didSignalReady) {
+        didSignalReady = true;
+        propsRef.current.onReady?.();
+      }
       projectHotspots();
       afterDraw(tick);
     };

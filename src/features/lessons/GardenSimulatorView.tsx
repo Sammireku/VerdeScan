@@ -232,6 +232,57 @@ const PLANT_SIM_CONFIGS: Record<LessonId, PlantSimConfig> = {
     prepToggleLabel: 'Thin sprouts to 4–5 cm apart (snip, don’t pull)',
     prepHelper: 'Gives taproots room to swell straight without disturbing neighbors.',
   },
+  seed_starting: {
+    ideal: {
+      potType: 'shallow_tray',
+      medium: 'potting_mix',
+      depthOffset: 0,
+      mulch: 'none',
+      watering: 'mist',
+      sunlight: 'full_sun',
+      prepDone: true,
+    },
+    depthLabel: 'Sowing depth',
+    depthUnit: '× thickness',
+    depthMinLabel: 'Surface',
+    depthMaxLabel: 'Buried deep',
+    prepToggleLabel: 'Use humidity dome until sprouting (then remove)',
+    prepHelper: 'Locks warmth for germination without trapping damping-off fungi.',
+  },
+  propagating: {
+    ideal: {
+      potType: 'glass_jar',
+      medium: 'water',
+      depthOffset: 0,
+      mulch: 'none',
+      watering: 'weekly_soak',
+      sunlight: 'bright_indirect',
+      prepDone: true,
+    },
+    depthLabel: 'Node submersion',
+    depthUnit: 'cm vs rim',
+    depthMinLabel: 'Node dry',
+    depthMaxLabel: 'Leaves soaked',
+    prepToggleLabel: 'Strip all leaves below the water line',
+    prepHelper: 'Submerged leaves rot and foul fresh rooting water.',
+  },
+  grafting: {
+    ideal: {
+      potType: 'terracotta',
+      medium: 'potting_mix',
+      depthOffset: 0,
+      mulch: 'none',
+      watering: 'base_deep',
+      sunlight: 'bright_indirect',
+      prepDone: true,
+    },
+    depthLabel: 'Bevel alignment',
+    depthUnit: 'offset',
+    depthMinLabel: 'Misaligned',
+    depthMaxLabel: 'Tight bevel',
+    prepToggleLabel: 'Wrap cambium union tightly with grafting tape',
+    prepHelper: 'Locks the green rings together until sap vessels fuse.',
+  },
 };
 
 const POT_OPTIONS: { value: CutawaySimState['potType']; label: string }[] = [
@@ -518,6 +569,50 @@ function evaluateSimulation(
     }
   }
 
+  if (plantId === 'seed_starting') {
+    if (state.depthOffset === 0) {
+      add('Sowing depth', 'good', '2× seed diameter depth balances moisture and emergence energy.');
+    } else if (state.depthOffset >= 2) {
+      add('Sowing depth', 'bad', 'Buried too deep — seedlings run out of reserves before seeing light.');
+    }
+    if (state.prepDone) {
+      add('Humidity dome', 'good', 'Warm vented dome speeds even sprouting cleanly.');
+    } else {
+      add('Humidity dome', 'warn', 'Uncovered trays dry out fast during the germination window.');
+    }
+    if (state.sunlight === 'full_sun') {
+      add('Light', 'good', 'Bright light keeps emerging seedlings compact and sturdy.');
+    } else {
+      add('Light', 'warn', 'Dim light causes tall, leggy seedlings that flop over.');
+    }
+  }
+
+  if (plantId === 'propagating') {
+    if (state.prepDone) {
+      add('Submerged leaves', 'good', 'Bare node submerged cleanly keeps water fresh and rot-free.');
+    } else {
+      add('Submerged leaves', 'bad', 'Leaves sitting underwater decay quickly and block new roots.');
+    }
+    if (state.sunlight === 'bright_indirect') {
+      add('Light', 'good', 'Filtered bright light powers rooting without overheating the jar.');
+    } else if (state.sunlight === 'full_sun') {
+      add('Light', 'warn', 'Direct hot sun scorches unrooted cuttings in glass jars.');
+    }
+  }
+
+  if (plantId === 'grafting') {
+    if (state.prepDone) {
+      add('Graft wrap', 'good', 'Snug grafting tape keeps green cambium rings pressed flat.');
+    } else {
+      add('Graft wrap', 'bad', 'Unwrapped unions dry out quickly and fail to knit together.');
+    }
+    if (state.sunlight === 'bright_indirect' || state.sunlight === 'shade') {
+      add('Healing light', 'good', 'Cool shaded rest keeps the scion hydrated while vessels fuse.');
+    } else {
+      add('Healing light', 'warn', 'Direct sun wilts newly grafted tops before callus seals the join.');
+    }
+  }
+
   const status: SimHealthStatus = badCount > 0 ? 'failing' : warnCount > 0 ? 'risk' : 'thriving';
   const score = Math.max(12, Math.min(100, 100 - badCount * 28 - warnCount * 12));
   const headline =
@@ -681,7 +776,8 @@ export function GardenSimulatorView({
         nextId === 'lavender' ||
         nextId === 'peppers' ||
         nextId === 'basil' ||
-        nextId === 'carrots'
+        nextId === 'carrots' ||
+        nextId === 'seed_starting'
           ? 'full_sun'
           : 'bright_indirect',
       prepDone: false,

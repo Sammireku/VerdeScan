@@ -37,6 +37,7 @@ import {
 } from '../../lib/planting-lessons';
 import { LessonPlantIcon, PottingCutawayDiagram } from './PottingCutawayDiagram';
 import { PottingBench3DStage } from './PottingBench3DStage';
+import { PottingBenchLoadingOverlay } from './PottingBenchLoadingOverlay';
 import { triggerHaptic } from '../../lib/haptics';
 
 export interface PlantingLessonsViewProps {
@@ -68,6 +69,12 @@ export function PlantingLessonsView({
   const [tourProgress, setTourProgress] = useState<number>(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeSheet, setActiveSheet] = useState<'none' | 'details' | 'lessons'>('none');
+  const [isStageLoading, setIsStageLoading] = useState<boolean>(Boolean(initialLessonId));
+  const [loadProgress, setLoadProgress] = useState<number>(initialLessonId ? 14 : 0);
+  const [stageReady, setStageReady] = useState<boolean>(false);
+  const [shouldMountStage, setShouldMountStage] = useState<boolean>(false);
+  const loadStartRef = useRef<number>(0);
+  const stageBootedRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
   const dockSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const DOCK_SAFE_PX = 122;
@@ -96,6 +103,82 @@ export function PlantingLessonsView({
     () => (activeLessonId ? PLANTING_LESSONS.find((l) => l.id === activeLessonId) ?? null : null),
     [activeLessonId]
   );
+
+  // Trigger Potting Bench soil-fill loader whenever entering the 3D stage (not when switching crops inside an already-mounted stage)
+  useEffect(() => {
+    if (!activeLessonId || stageMode !== '3d') {
+      stageBootedRef.current = false;
+      setShouldMountStage(false);
+      setIsStageLoading(false);
+      setStageReady(false);
+      setLoadProgress(0);
+      return;
+    }
+    if (stageBootedRef.current) return;
+
+    loadStartRef.current = performance.now();
+    setStageReady(false);
+    setShouldMountStage(false);
+    setIsStageLoading(true);
+    setLoadProgress(16);
+
+    // Let the browser paint the animated pot & falling soil particles FIRST before initializing WebGL
+    let raf1 = 0;
+    let raf2 = 0;
+    let mountTimer = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        mountTimer = window.setTimeout(() => {
+          setShouldMountStage(true);
+        }, 45);
+      });
+    });
+
+    // Smoothly ramp soil fill upward while WebGL shaders/textures compile
+    const rampTimer = window.setInterval(() => {
+      setLoadProgress((prev) => {
+        if (prev >= 86) return prev;
+        const step = prev < 45 ? 10 : prev < 70 ? 6 : 3;
+        return Math.min(86, prev + step);
+      });
+    }, 100);
+
+    // Safety fallback so overlay can never stall indefinitely
+    const safetyTimer = window.setTimeout(() => {
+      stageBootedRef.current = true;
+      setShouldMountStage(true);
+      setStageReady(true);
+    }, 4800);
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.clearTimeout(mountTimer);
+      window.clearInterval(rampTimer);
+      window.clearTimeout(safetyTimer);
+    };
+  }, [activeLessonId, stageMode]);
+
+  // Complete fill cleanly to 100% once scene renders its first frame (with a brief showcase floor)
+  useEffect(() => {
+    if (!isStageLoading || !stageReady) return;
+    const elapsed = performance.now() - loadStartRef.current;
+    const minShowcaseMs = 820;
+    const waitMs = Math.max(0, minShowcaseMs - elapsed);
+
+    let finishTimer = 0;
+    const completeTimer = window.setTimeout(() => {
+      setLoadProgress(100);
+      finishTimer = window.setTimeout(() => {
+        setIsStageLoading(false);
+      }, 280);
+    }, waitMs);
+
+    return () => {
+      window.clearTimeout(completeTimer);
+      window.clearTimeout(finishTimer);
+    };
+  }, [isStageLoading, stageReady]);
 
   // Smooth auto-play step tour timer
   useEffect(() => {
@@ -165,6 +248,13 @@ export function PlantingLessonsView({
     setActiveSheet('none');
     const done = new Set(progress.completedSteps[lesson.id] ?? []);
     const firstIncomplete = lesson.steps.findIndex((s) => !done.has(s.id));
+    if (!activeLessonId && stageMode === '3d') {
+      // Immediately show the animated soil-fill loader on the very first click frame
+      setShouldMountStage(false);
+      setStageReady(false);
+      setLoadProgress(14);
+      setIsStageLoading(true);
+    }
     setActiveLessonId(lesson.id);
     setActiveStepIndex(firstIncomplete >= 0 ? firstIncomplete : 0);
   };
@@ -277,19 +367,27 @@ export function PlantingLessonsView({
         {/* FULL-BLEED ANIMATED STAGE LAYER */}
         <div className="absolute inset-0">
           {stageMode === '3d' ? (
-            <PottingBench3DStage
-              lessonId={activeLesson.id}
-              stepIndex={activeStepIndex}
-              hotspots={step.hotspots}
-              showLabels={showLabels}
-              stepNumberLabel={stepEyebrow}
-              stepTitle={step.title}
-              stepShort={step.short}
-              stepDetail={step.detail}
-              isTricky={Boolean(step.tricky)}
-              fullScreen
-              bottomSafePx={DOCK_SAFE_PX}
-            />
+            shouldMountStage ? (
+              <PottingBench3DStage
+                lessonId={activeLesson.id}
+                stepIndex={activeStepIndex}
+                hotspots={step.hotspots}
+                showLabels={showLabels}
+                stepNumberLabel={stepEyebrow}
+                stepTitle={step.title}
+                stepShort={step.short}
+                stepDetail={step.detail}
+                isTricky={Boolean(step.tricky)}
+                fullScreen
+                bottomSafePx={DOCK_SAFE_PX}
+                onReady={() => {
+                  stageBootedRef.current = true;
+                  setStageReady(true);
+                }}
+              />
+            ) : (
+              <div className="w-full h-full bg-[#F4EFE6]" aria-hidden="true" />
+            )
           ) : (
             <div className="relative w-full h-full flex flex-col justify-center bg-[#EAE4D8] px-4 pt-20 pb-36 overflow-hidden">
               <div className="pointer-events-none absolute top-0 left-0 right-0 px-4 pt-16 max-w-[88%] sm:max-w-[68%]">
@@ -992,6 +1090,16 @@ export function PlantingLessonsView({
             >
               {toastMsg}
             </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Potting Bench Soil-Filling Loading Screen */}
+        <AnimatePresence>
+          {isStageLoading && (
+            <PottingBenchLoadingOverlay
+              progress={loadProgress}
+              subtitle="PREPARING THE GARDEN"
+            />
           )}
         </AnimatePresence>
       </motion.div>
