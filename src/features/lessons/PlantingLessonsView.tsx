@@ -285,6 +285,7 @@ export function PlantingLessonsView({
               stepNumberLabel={stepEyebrow}
               stepTitle={step.title}
               stepShort={step.short}
+              stepDetail={step.detail}
               isTricky={Boolean(step.tricky)}
               fullScreen
               bottomSafePx={DOCK_SAFE_PX}
@@ -1029,8 +1030,8 @@ export function PlantingLessonsView({
           Planting Lessons
         </h1>
         <p className="text-sm text-[#4F4B41] leading-relaxed">
-          Six tricky plants taught step by step on an interactive 3D cutaway potting bench — rotate
-          every pot, inspect the roots, and skip the common mistakes.
+          {PLANTING_LESSONS.length} tricky plants taught step by step on an interactive 3D cutaway
+          potting bench — rotate every pot, inspect the roots, and skip the common mistakes.
         </p>
 
         <div className="pt-1 space-y-1">
@@ -1043,7 +1044,7 @@ export function PlantingLessonsView({
             />
           </div>
           <p className="text-xs text-[#625D52] tabular-nums">
-            {overallPct}% complete · 6 interactive 3D lessons
+            {overallPct}% complete · {PLANTING_LESSONS.length} interactive 3D lessons
           </p>
         </div>
       </div>

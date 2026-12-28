@@ -9,13 +9,17 @@ export type LessonId =
   | 'avocado'
   | 'orchids'
   | 'succulents'
-  | 'lavender';
+  | 'lavender'
+  | 'peppers'
+  | 'basil'
+  | 'carrots';
 
 export type HotspotTone = 'good' | 'warn' | 'neutral';
 
 export interface LessonHotspot {
   label: string;
   tone: HotspotTone;
+  detail?: string;
 }
 
 export interface LessonStep {
@@ -82,8 +86,18 @@ const RAW_LESSONS: Omit<PlantingLesson, 'duration' | 'totalSeconds'>[] = [
           'Go up one size at a time: a small seedling sulks in a big pot of wet soil. This is a stepping stone — it moves to its final 30 cm+ pot once roots fill this one. Whatever you use, water must be able to escape.',
         seconds: 50,
         hotspots: [
-          { label: 'Drainage hole', tone: 'neutral' },
-          { label: '15–20 cm wide', tone: 'neutral' },
+          {
+            label: 'Drainage hole',
+            tone: 'neutral',
+            detail:
+              'Excess water must drain straight out of the bottom. Standing water pushes oxygen out of the root zone and triggers root rot.',
+          },
+          {
+            label: '15–20 cm wide',
+            tone: 'neutral',
+            detail:
+              'Move up just one pot size at a time so roots quickly colonize the mix without sitting in soggy, unused compost.',
+          },
         ],
       },
       {
@@ -94,8 +108,18 @@ const RAW_LESSONS: Omit<PlantingLesson, 'duration' | 'totalSeconds'>[] = [
           'Use potting mix, never garden soil — it compacts in pots and drains poorly. The pale flecks are perlite, which keeps the mix airy. Keep this layer shallow so the seedling can go in deep.',
         seconds: 65,
         hotspots: [
-          { label: 'Fresh potting mix', tone: 'neutral' },
-          { label: 'Only a few cm', tone: 'neutral' },
+          {
+            label: 'Fresh potting mix',
+            tone: 'neutral',
+            detail:
+              'Choose light peat-free potting mix blended with perlite so both air and moisture circulate evenly around new roots.',
+          },
+          {
+            label: 'Only a few cm',
+            tone: 'neutral',
+            detail:
+              'Keep the base cushion shallow so the root ball sits low and you have enough room above to bury the bare stem.',
+          },
         ],
       },
       {
@@ -106,9 +130,24 @@ const RAW_LESSONS: Omit<PlantingLesson, 'duration' | 'totalSeconds'>[] = [
           'Buried leaves rot and invite disease. Pinch each one off cleanly where it meets the stem, using finger and thumb, and keep the healthy cluster at the top.',
         seconds: 60,
         hotspots: [
-          { label: 'Pinch these off', tone: 'warn' },
-          { label: 'This bare stem gets buried', tone: 'neutral' },
-          { label: 'Keep the top leaves', tone: 'good' },
+          {
+            label: 'Pinch these off',
+            tone: 'warn',
+            detail:
+              'Snap off lower leaves flush with the stem so no trapped foliage sits below soil level where fungi thrive.',
+          },
+          {
+            label: 'This bare stem gets buried',
+            tone: 'neutral',
+            detail:
+              'Every tiny fuzzy hair along this bare stem can transform into a brand-new anchoring root once covered with damp mix.',
+          },
+          {
+            label: 'Keep the top leaves',
+            tone: 'good',
+            detail:
+              'Leave at least 3–4 healthy upper leaf sets above the soil to keep photosynthesizing and pulling energy downward.',
+          },
         ],
       },
       {
@@ -886,6 +925,522 @@ const RAW_LESSONS: Omit<PlantingLesson, 'duration' | 'totalSeconds'>[] = [
       { id: 'grit', name: 'Horticultural Grit' },
       { id: 'scissors', name: 'Sharp Scissors' },
       { id: 'can', name: 'Watering Can' },
+    ],
+  },
+  {
+    id: 'peppers',
+    title: 'Planting Peppers',
+    plant: 'Pepper',
+    level: 'Intermediate',
+    summary:
+      'Unlike tomatoes, peppers hate cold soil and should never be buried deep. Warm roots, even moisture, and steady support bring heavy harvests.',
+    tricky: 'Keep the stem at the exact same soil height — never bury it deep.',
+    accentHex: '#C2591A',
+    tintBg: '#FDF1E7',
+    steps: [
+      {
+        id: 'warm-pot',
+        title: 'Wait for warm soil',
+        short: 'Use a 20–25 cm terracotta or fabric pot with crisp drainage in a warm, sunny spot.',
+        detail:
+          'Peppers sulk and stall in cold compost below 18°C. Set the filled pot in full sun for a day or two before transplanting so the root zone feels gently warm to the touch.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: '20–25 cm deep pot',
+            tone: 'neutral',
+            detail:
+              'Gives the branching taproot room to anchor without holding excessive cold, wet compost around a young plant.',
+          },
+          {
+            label: 'Drainage hole',
+            tone: 'good',
+            detail:
+              'Peppers drop flowers rapidly when roots sit waterlogged. Free drainage keeps oxygen circulating.',
+          },
+        ],
+      },
+      {
+        id: 'fill-mix',
+        title: 'Fill with balanced mix',
+        short: 'Blend peat-free potting mix with a handful of compost — skip heavy high-nitrogen feeds.',
+        detail:
+          'Too much nitrogen makes peppers grow lush, leafy bushes with almost no fruit. A balanced organic compost base feeds steady stems and early flower buds.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Airy potting mix',
+            tone: 'good',
+            detail:
+              'Loosen any clumps and mix in perlite or grit so water moves evenly past the roots.',
+          },
+          {
+            label: 'Go easy on nitrogen',
+            tone: 'warn',
+            detail:
+              'Over-feeding produces dark floppy leaves at the expense of blossoms and pods.',
+          },
+        ],
+      },
+      {
+        id: 'same-level',
+        title: 'Match the old soil line',
+        short: 'Plant at the exact depth it grew in the nursery pot — do not bury the stem.',
+        detail:
+          'This is the opposite of tomatoes: pepper stems do not easily root along the bark and can rot if buried under damp compost. Keep the stem collar crisp and level with the surface.',
+        seconds: 60,
+        tricky: true,
+        hotspots: [
+          {
+            label: 'Keep stem level',
+            tone: 'good',
+            detail:
+              'Line the top of the root ball flush with the fresh mix so air keeps the stem collar dry and rot-free.',
+          },
+          {
+            label: 'Never bury deep',
+            tone: 'warn',
+            detail:
+              'Unlike tomatoes, wet soil packed against a young pepper stem encourages collar rot and stunted growth.',
+          },
+        ],
+      },
+      {
+        id: 'pinch-first-bud',
+        title: 'Pinch the crown bud',
+        short: 'Nip off the very first central flower bud to trigger stronger branching.',
+        detail:
+          'If a young pepper puts all its energy into one early fruit, the whole plant stays small. Pinching just the first bud in the main fork redirects energy into a wider, higher-yielding canopy.',
+        seconds: 55,
+        hotspots: [
+          {
+            label: 'Pinch first fork bud',
+            tone: 'good',
+            detail:
+              'Use clean fingers or snips to remove the single central bud so the plant branches into two or three sturdy leaders.',
+          },
+          {
+            label: 'Keep healthy leaves',
+            tone: 'neutral',
+            detail:
+              'Leave the broad lower foliage intact — those leaves act as solar panels powering early root growth.',
+          },
+        ],
+      },
+      {
+        id: 'water-warmly',
+        title: 'Water deeply, never soggy',
+        short: 'Soak gently at the base until it drains, then wait until the top 2 cm feel dry.',
+        detail:
+          'Wild swings between bone-dry and soaked soil trigger blossom-end rot. Morning base watering with lukewarm water keeps the root zone evenly moist without chilling the plant or wetting foliage.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Water at the base',
+            tone: 'good',
+            detail:
+              'Keeping leaves dry helps prevent bacterial leaf spot and fungal mildew in humid weather.',
+          },
+          {
+            label: 'Even moisture prevents rot',
+            tone: 'neutral',
+            detail:
+              'Consistent soil moisture lets roots carry calcium steadily into every developing pepper pod.',
+          },
+        ],
+      },
+      {
+        id: 'stake-mulch',
+        title: 'Stake & mulch lightly',
+        short: 'Add a slim cane before fruit weighs branches down, and tuck in a thin layer of straw.',
+        detail:
+          'Pepper branches turn brittle once loaded with glossy pods. Set the cane now while roots are shallow, tie loosely in a figure-8, and add light mulch to lock in warmth and moisture.',
+        seconds: 55,
+        hotspots: [
+          {
+            label: 'Slim support cane',
+            tone: 'good',
+            detail:
+              'Tie main stems loosely so they flex slightly in wind without snapping under heavy fruit.',
+          },
+          {
+            label: 'Thin straw mulch',
+            tone: 'neutral',
+            detail:
+              'Moderates soil temperature swings and slows evaporation during hot sunny spells.',
+          },
+        ],
+      },
+    ],
+    tips: [
+      {
+        type: 'mistake',
+        title: 'Planting peppers like tomatoes',
+        text: 'Tomatoes love being buried deep. Peppers do not — keep their stem collar level with the soil surface to prevent stem rot.',
+      },
+      {
+        type: 'why',
+        title: 'Why warm soil matters',
+        text: 'Peppers evolved in warm tropical regions. When night soil drops below 15°C, roots pause nutrient uptake and leaves turn pale yellow.',
+      },
+      {
+        type: 'tip',
+        title: 'Switch feed once flowers appear',
+        text: 'As soon as buds open, feed lightly with organic potassium-rich options like kelp meal or wood ash tea to support pod set.',
+      },
+      {
+        type: 'tip',
+        title: 'Full sun boosts sweetness',
+        text: 'Aim for 6–8 hours of direct sun. More light turns green peppers red, orange, or yellow with much richer flavor.',
+      },
+    ],
+    materials: [
+      { id: 'pepper', name: 'Pepper Seedling', note: '(bell or chili)' },
+      { id: 'pot', name: '20–25 cm Pot', note: 'with drainage' },
+      { id: 'mix', name: 'Peat-free Mix', note: '+ compost' },
+      { id: 'cane', name: 'Bamboo Cane', note: '+ soft twine' },
+      { id: 'straw', name: 'Straw Mulch' },
+      { id: 'can', name: 'Watering Can' },
+    ],
+  },
+  {
+    id: 'basil',
+    title: 'Pinching Basil',
+    plant: 'Basil',
+    level: 'Beginner',
+    summary:
+      'One supermarket basil pot can turn into a bushy kitchen hedge all summer — if you know where to pinch and how to keep flower spikes away.',
+    tricky: 'Always pinch right above a pair of leaves, never just pluck single big leaves.',
+    accentHex: '#2E7D32',
+    tintBg: '#EBF5EC',
+    steps: [
+      {
+        id: 'divide-clump',
+        title: 'Give crowded stems space',
+        short: 'Divide dense grocery-pot clumps into a few small groups in a wide, airy pot.',
+        detail:
+          'Supermarket basil often packs 20+ seedlings into one tiny pot, starving roots and blocking airflow. Gently separate into 3–4 clusters so every stem catches sunlight and dries fast.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Separate dense roots',
+            tone: 'good',
+            detail:
+              'Spreading seedlings out prevents root competition and drastically reduces downy mildew and stem rot.',
+          },
+          {
+            label: 'Wide breathable pot',
+            tone: 'neutral',
+            detail:
+              'Clay pots let excess moisture evaporate sideways while keeping warm roots happy.',
+          },
+        ],
+      },
+      {
+        id: 'fresh-mix',
+        title: 'Set in rich warm mix',
+        short: 'Fill with light, fertile potting mix kept level 2 cm below the pot rim.',
+        detail:
+          'Basil loves gentle moisture and soft, humus-rich compost — never dense cold garden clay. Leave a small watering gap at the rim so water soaks evenly into the soil.',
+        seconds: 40,
+        hotspots: [
+          {
+            label: '2 cm rim gap',
+            tone: 'neutral',
+            detail:
+              'Prevents water and compost from spilling over the side during morning watering.',
+          },
+          {
+            label: 'Humus-rich potting mix',
+            tone: 'good',
+            detail:
+              'Supports tender leaf growth and sweet aromatic essential oils all season.',
+          },
+        ],
+      },
+      {
+        id: 'find-node',
+        title: 'Spot the leaf-node pair',
+        short: 'Look for two tiny side shoots tucked above a pair of opposite leaves.',
+        detail:
+          'Each leaf junction (node) hides two dormant buds waiting to become full new branches. Finding that exact node before cutting is the secret to doubling your harvest every week.',
+        seconds: 55,
+        hotspots: [
+          {
+            label: 'Two side buds here',
+            tone: 'good',
+            detail:
+              'When you snip just above this leaf pair, both tiny buds surge outward into two bushy stems.',
+          },
+          {
+            label: 'Leave lower pairs',
+            tone: 'neutral',
+            detail:
+              'Never strip the bottom leaves off — they keep the main stem strong and feeding the new shoots.',
+          },
+        ],
+      },
+      {
+        id: 'pinch-above',
+        title: 'Pinch right above the node',
+        short: 'Snip cleanly 5 mm above the leaf pair to turn one tall stem into two.',
+        detail:
+          'Plucking random leaves leaves bare sticks that eventually bolt. Clipping the central growing tip right above a node keeps basil short, fragrant, and overflowing with fresh leaves.',
+        seconds: 60,
+        tricky: true,
+        hotspots: [
+          {
+            label: 'Cut 5 mm above node',
+            tone: 'good',
+            detail:
+              'A crisp cut just above the pair avoids damaging the side buds while leaving no long stub to rot.',
+          },
+          {
+            label: 'Stop flower spikes early',
+            tone: 'warn',
+            detail:
+              'Once basil flowers, it puts energy into seeds and the leaves turn bitter and woody.',
+          },
+        ],
+      },
+      {
+        id: 'water-mornings',
+        title: 'Water roots each morning',
+        short: 'Soak the compost in the morning when the top feels lightly dry — keep leaves dry.',
+        detail:
+          'Warm daytime air dries any stray splashes while keeping stems crisp. Evening overhead watering leaves dark chilly droplets overnight, which invites basil downy mildew.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: 'Morning base water',
+            tone: 'good',
+            detail:
+              'Gives thirsty leaves hydration before midday heat without fostering overnight leaf wetness.',
+          },
+          {
+            label: 'Keep leaves dry',
+            tone: 'warn',
+            detail:
+              'Wet shaded basil foliage is the number one trigger for yellowing downy mildew.',
+          },
+        ],
+      },
+      {
+        id: 'sun-harvest',
+        title: 'Bright sun & weekly harvest',
+        short: 'Give 6 hours of warm sunlight and harvest a third of the tips every week.',
+        detail:
+          'Regular pinching slows flowering and keeps new leaves sweet and tender. Never take more than a third of the plant at once so roots always recover briskly.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: '6+ hours warm sun',
+            tone: 'good',
+            detail:
+              'Warm sunshine intensifies the fragrant essential oils that give sweet basil its classic flavor.',
+          },
+          {
+            label: 'Never cut more than 1/3',
+            tone: 'neutral',
+            detail:
+              'Leaves enough canopy to keep photosynthesizing quickly after every harvest.',
+          },
+        ],
+      },
+    ],
+    tips: [
+      {
+        type: 'why',
+        title: 'Why pinching doubles your crop',
+        text: 'Every growing tip releases a hormone that stops lower buds from sprouting. Snipping the tip releases both side buds immediately.',
+      },
+      {
+        type: 'mistake',
+        title: 'Chilling basil in the cold',
+        text: 'Basil turns black below 8°C — even on a cool windowsill. Bring pots indoors overnight in early spring or late autumn.',
+      },
+      {
+        type: 'tip',
+        title: 'Prevent downy mildew organically',
+        text: 'Give stems good spacing, water soil in the morning, and rotate fresh airflow across indoor shelves.',
+      },
+    ],
+    materials: [
+      { id: 'basil', name: 'Basil Plant', note: '(young clump)' },
+      { id: 'pot', name: 'Wide Clay Pot', note: 'with drainage' },
+      { id: 'mix', name: 'Fertile Potting Mix' },
+      { id: 'snips', name: 'Clean Snips' },
+      { id: 'can', name: 'Watering Can' },
+    ],
+  },
+  {
+    id: 'carrots',
+    title: 'Sowing Carrots',
+    plant: 'Carrot',
+    level: 'Beginner',
+    summary:
+      'Carrots grow straight and sweet when left undisturbed in deep, stone-free mix. Never transplant a carrot taproot — sow direct where it will mature.',
+    tricky: 'Sow direct in deep, loose mix and thin early — never transplant taproots.',
+    accentHex: '#D96B1C',
+    tintBg: '#FDF2E9',
+    steps: [
+      {
+        id: 'deep-pot',
+        title: 'Pick a deep container',
+        short: 'Choose a pot at least 25–30 cm deep with open drainage holes.',
+        detail:
+          'Even compact round or finger carrots quickly hit the bottom of shallow trays and fork sideways. Deeper containers also hold more even moisture so roots don’t crack.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: '25–30 cm deep',
+            tone: 'good',
+            detail:
+              'Gives the single taproot plenty of unobstructed runway to grow straight and sweet.',
+          },
+          {
+            label: 'Drainage hole',
+            tone: 'neutral',
+            detail:
+              'Carrots split or rot in soggy bottoms; excess water must escape freely.',
+          },
+        ],
+      },
+      {
+        id: 'sieve-mix',
+        title: 'Sieve out stones & lumps',
+        short: 'Fill with ultra-fine, stone-free potting mix blended with a touch of fine sand.',
+        detail:
+          'Any pebble, stick, or dense lump forces a young carrot tip to split into twisted legs. Skip fresh manure too — rich nitrogen causes hairy, forked roots.',
+        seconds: 55,
+        tricky: true,
+        hotspots: [
+          {
+            label: 'Stone-free fine mix',
+            tone: 'good',
+            detail:
+              'Light, fluffy soil lets slender roots push downward smoothly with zero branching.',
+          },
+          {
+            label: 'No fresh manure',
+            tone: 'warn',
+            detail:
+              'Too much raw nitrogen makes huge leafy tops and stubby, forked roots.',
+          },
+        ],
+      },
+      {
+        id: 'shallow-sow',
+        title: 'Sow tiny seeds shallow',
+        short: 'Scatter seeds thinly and dust with just 5 mm of fine sifted compost.',
+        detail:
+          'Carrot seeds are tiny and take 10–21 days to sprout. Bury them too deep and they run out of energy before reaching sunlight; press gently for firm seed-to-soil contact.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Only 5 mm deep',
+            tone: 'good',
+            detail:
+              'A whisper-thin cover keeps seeds damp without blocking delicate first shoots.',
+          },
+          {
+            label: 'Never transplant',
+            tone: 'warn',
+            detail:
+              'Moving carrot seedlings bends the fragile taproot and ruins straight root shape.',
+          },
+        ],
+      },
+      {
+        id: 'damp-surface',
+        title: 'Keep surface damp to sprout',
+        short: 'Mist gently daily so the top crust never dries out during the 2-week wait.',
+        detail:
+          'A single dry, sunny afternoon can dry the top 5 mm and halt germination. Light misting avoids washing tiny seeds into clumps at one edge of the pot.',
+        seconds: 45,
+        hotspots: [
+          {
+            label: 'Gentle mist only',
+            tone: 'good',
+            detail:
+              'Heavy streams from a spout displace lightweight seeds before they anchor.',
+          },
+          {
+            label: 'Never let crust dry',
+            tone: 'neutral',
+            detail:
+              'A damp board or linen cloth over the rim until sprouting locks in steady humidity.',
+          },
+        ],
+      },
+      {
+        id: 'thin-early',
+        title: 'Thin feathery seedlings',
+        short: 'Snip crowded sprouts at soil level so survivors sit 4–5 cm apart.',
+        detail:
+          'Always use small scissors instead of pulling extras — tugging loosens the roots of the carrots you want to keep. Do this in the calm evening so the sweet scent fades before carrot flies notice.',
+        seconds: 55,
+        hotspots: [
+          {
+            label: '4–5 cm spacing',
+            tone: 'good',
+            detail:
+              'Crowded carrots twist together and stay pencil-thin; spacing lets shoulders plump up.',
+          },
+          {
+            label: 'Snip, don’t pull',
+            tone: 'warn',
+            detail:
+              'Pulling disturbs neighboring roots and releases scent that attracts carrot rust fly.',
+          },
+        ],
+      },
+      {
+        id: 'cover-shoulders',
+        title: 'Cover shoulders & harvest',
+        short: 'Tuck fine soil over peeking orange shoulders so tops stay sweet, not green.',
+        detail:
+          'Sunlight turns exposed carrot crowns bitter and green. Lightly earth up the surface as roots swell, keep watering steady, and harvest once shoulders reach thumb width.',
+        seconds: 50,
+        hotspots: [
+          {
+            label: 'Hide exposed shoulders',
+            tone: 'good',
+            detail:
+              'A thin blanket of compost stops green bitter crowns from forming in direct sun.',
+          },
+          {
+            label: 'Steady deep moisture',
+            tone: 'neutral',
+            detail:
+              'Consistent moisture prevents cracking and develops crisp, sweet texture.',
+          },
+        ],
+      },
+    ],
+    tips: [
+      {
+        type: 'why',
+        title: 'Why carrots fork',
+        text: 'Forked or twisted roots almost always trace back to stones, compacted clay, transplanting, or heavy fresh manure in the pot.',
+      },
+      {
+        type: 'mistake',
+        title: 'Giving up too early',
+        text: 'Carrots germinate slowly — often 14 to 21 days in cool spring weather. Keep misting the top layer even when nothing appears yet.',
+      },
+      {
+        type: 'tip',
+        title: 'Pick short varieties for pots',
+        text: 'Round ‘Paris Market’ and stubby ‘Nantes’ varieties thrive in patio containers with minimal risk of hitting bottom.',
+      },
+    ],
+    materials: [
+      { id: 'seeds', name: 'Carrot Seeds', note: '(short/Nantes type)' },
+      { id: 'pot', name: 'Deep Pot', note: '25–30 cm tall' },
+      { id: 'mix', name: 'Sifted Fine Mix', note: '+ fine sand' },
+      { id: 'mister', name: 'Mist Bottle' },
+      { id: 'snips', name: 'Thinning Scissors' },
     ],
   },
 ];

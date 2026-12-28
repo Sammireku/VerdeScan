@@ -41,6 +41,7 @@ import { KB_CROPS, KB_PROBLEMS, KB_GUIDES } from '@verdescan/kb';
 import type { SoilSensorReading, Plant } from '@verdescan/shared';
 import { VirtualGardenHero3D } from './VirtualGardenHero3D';
 import { WeatherAlertBanner } from '../../components/WeatherAlertBanner';
+import { LocalWeatherDiseaseWidget } from '../../components/LocalWeatherDiseaseWidget';
 import { AgronomyTipCard } from '../../components/AgronomyTipCard';
 import { triggerHaptic } from '../../lib/haptics';
 import { useAuth } from '../../lib/auth';
@@ -861,6 +862,23 @@ export function HomeView({
           onOpenBotanist={(prefill) => onOpenBotanist?.(prefill)}
           onOpenPlantCare={onOpenPlantCare}
           onOpenSettings={onOpenSettings}
+        />
+
+        {/* DYNAMIC LOCAL WEATHER & LEAF-WETNESS DISEASE PREVENTION WIDGET */}
+        <LocalWeatherDiseaseWidget
+          weather={weather}
+          isRefreshing={isWeatherRefreshing}
+          onRefresh={() =>
+            void refreshWeatherForCoords(
+              weather.lat,
+              weather.lon,
+              weather.locationName,
+              weather.source
+            )
+          }
+          onChangeLocation={() => setIsLocationModalOpen(true)}
+          onScanLeaf={() => onOpenScan('diagnose')}
+          onAskBotanist={(prefill) => onOpenBotanist?.(prefill)}
         />
 
         {/* SECTION 1: TODAY'S CONDITIONS + 2-COLUMN BENTO GRID */}

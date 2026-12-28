@@ -118,6 +118,45 @@ export function LessonPlantIcon({
           <ellipse cx="42" cy="15" rx="2.6" ry="5.5" fill="#8C78BE" />
         </svg>
       );
+    case 'peppers':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path d="M18 36 L46 36 L42 56 L22 56 Z" fill="#C46B47" />
+          <rect x="15" y="32" width="34" height="6" rx="2" fill="#D47B56" />
+          <path d="M32 32 L32 14" stroke="#3D6B35" strokeWidth="3" strokeLinecap="round" />
+          <path d="M32 21 Q20 15 17 24 Q25 25 32 23" fill="#4D883D" />
+          <path d="M32 19 Q44 13 47 22 Q39 23 32 21" fill="#5B9B48" />
+          <path d="M23 24 C19 24 19 33 23 35 C27 33 27 24 23 24 Z" fill="#D94E1F" />
+          <path d="M40 23 C36 23 36 33 40 35 C44 33 44 23 40 23 Z" fill="#EA7B1C" />
+          <path d="M32 14 Q28 8 24 11 Q28 15 32 14" fill="#6AA856" />
+        </svg>
+      );
+    case 'basil':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path d="M17 38 L47 38 L43 56 L21 56 Z" fill="#C46B47" />
+          <rect x="14" y="34" width="36" height="5" rx="2" fill="#D47B56" />
+          <path d="M32 34 L32 16" stroke="#2E6F2D" strokeWidth="2.8" strokeLinecap="round" />
+          <ellipse cx="22" cy="28" rx="9" ry="5.5" transform="rotate(-18 22 28)" fill="#3F8F3D" />
+          <ellipse cx="42" cy="28" rx="9" ry="5.5" transform="rotate(18 42 28)" fill="#347E33" />
+          <ellipse cx="24" cy="20" rx="7.5" ry="4.5" transform="rotate(-24 24 20)" fill="#4EA24B" />
+          <ellipse cx="40" cy="20" rx="7.5" ry="4.5" transform="rotate(24 40 20)" fill="#459843" />
+          <ellipse cx="32" cy="14" rx="4.5" ry="6" fill="#65B85E" />
+        </svg>
+      );
+    case 'carrots':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path d="M18 30 L46 30 L42 56 L22 56 Z" fill="#C46B47" />
+          <rect x="15" y="26" width="34" height="5" rx="2" fill="#D47B56" />
+          <path d="M32 28 C25 28 27 50 32 54 C37 50 39 28 32 28 Z" fill="#E36E1E" />
+          <line x1="28" y1="36" x2="32" y2="36" stroke="#C5560F" strokeWidth="1.2" strokeLinecap="round" />
+          <line x1="31" y1="43" x2="35" y2="43" stroke="#C5560F" strokeWidth="1.2" strokeLinecap="round" />
+          <path d="M32 27 Q24 14 19 16 Q25 21 30 27" fill="#4E9441" />
+          <path d="M32 27 Q32 9 35 12 Q34 19 32 27" fill="#62A852" />
+          <path d="M32 27 Q40 14 45 16 Q39 21 34 27" fill="#468A3A" />
+        </svg>
+      );
   }
 }
 
@@ -270,7 +309,12 @@ export function PottingCutawayDiagram({
 
   const effectiveSun: CutawaySimState['sunlight'] = sim
     ? sim.sunlight
-    : lessonId === 'tomatoes' || lessonId === 'lavender' || lessonId === 'strawberries'
+    : lessonId === 'tomatoes' ||
+      lessonId === 'lavender' ||
+      lessonId === 'strawberries' ||
+      lessonId === 'peppers' ||
+      lessonId === 'basil' ||
+      lessonId === 'carrots'
     ? 'full_sun'
     : 'bright_indirect';
 
@@ -965,6 +1009,181 @@ export function PottingCutawayDiagram({
               {showLabels && !isSim && s === 2 && (
                 <text x="14" y="114" fontSize="9" fill="#1B663E" fontWeight="700">
                   2 cm proud →
+                </text>
+              )}
+            </g>
+          );
+        })()}
+
+        {/* ===================== PEPPERS ===================== */}
+        {lessonId === 'peppers' && (() => {
+          const soilTopY = isSim ? 122 : s === 0 ? 190 : 122;
+          const depthShift = sim ? sim.depthOffset * 7 : 0;
+          const stemBaseY = Math.min(168, 122 + depthShift);
+          const showStake = sim ? simDays > 0 || health === 'thriving' : s >= 5;
+          const showFruit = sim ? simDays >= 15 && health === 'thriving' : s >= 5;
+          const showWater = sim ? sim.watering === 'base_deep' || sim.watering === 'daily_heavy' : s === 4;
+
+          return (
+            <g>
+              <path d="M 96 108 L 224 108 L 213 192 L 107 192 Z" fill={potFill} stroke={potStroke} strokeWidth="1.5" />
+              <rect x="91" y="102" width="138" height="10" rx="3" fill={potRimFill} stroke={potStroke} strokeWidth="1.2" />
+              <path d="M 103 114 L 217 114 L 207 190 L 113 190 Z" fill="#EFE8DA" />
+              {soilTopY < 189 && (
+                <g clipPath="url(#pot-cavity-std)">
+                  <rect x="100" y={soilTopY} width="120" height={192 - soilTopY} fill={mediumColor.base} />
+                  {renderSoilTexture(102, soilTopY, 116, 190 - soilTopY, effectiveMedium)}
+                  {sim && (sim.potType === 'no_drainage' || sim.watering === 'daily_heavy') && (
+                    <rect x="100" y="168" width="120" height="24" fill="#2563EB" opacity="0.28" />
+                  )}
+                </g>
+              )}
+              {hasDrainageHole && <rect x="152" y="187" width="16" height="6" rx="2" fill="#5A3623" />}
+              {sim && sim.mulch !== 'none' && (
+                <rect x="104" y={soilTopY - 4} width="112" height="5" rx="2" fill={sim.mulch === 'straw' ? '#DFC170' : '#765037'} />
+              )}
+              {showStake && (
+                <rect x="180" y="38" width="5" height="142" rx="2" fill="#9E7346" stroke="#75522F" strokeWidth="1" />
+              )}
+              {(isSim || s >= 2) && (
+                <g transform={isWilting ? 'rotate(10 160 120)' : undefined}>
+                  <g stroke={hasRot ? '#4D3222' : '#E8D9BF'} strokeWidth="2.2" fill="none" strokeLinecap="round">
+                    <path d={`M 160 ${stemBaseY + 2} Q 146 ${stemBaseY + 24} 138 ${stemBaseY + 46}`} />
+                    <path d={`M 160 ${stemBaseY + 2} Q 160 ${stemBaseY + 28} 158 ${stemBaseY + 50}`} />
+                    <path d={`M 160 ${stemBaseY + 2} Q 174 ${stemBaseY + 24} 184 ${stemBaseY + 44}`} />
+                  </g>
+                  <line x1="160" y1={stemBaseY + 2} x2="160" y2="62" stroke={hasRot ? '#6C543A' : '#3F7636'} strokeWidth="5" strokeLinecap="round" />
+                  <path d="M 160 76 Q 140 58 128 52" stroke="#3F7636" strokeWidth="3" fill="none" strokeLinecap="round" />
+                  <path d="M 160 76 Q 180 58 192 52" stroke="#3F7636" strokeWidth="3" fill="none" strokeLinecap="round" />
+                  <path d="M 160 72 Q 130 62 120 76 Q 138 84 160 78" fill="#4E8B3D" />
+                  <path d="M 160 72 Q 190 62 200 76 Q 182 84 160 78" fill="#5A9A47" />
+                  <ellipse cx="136" cy="54" rx="14" ry="7" transform="rotate(-18 136 54)" fill="#4D8A3A" />
+                  <ellipse cx="184" cy="54" rx="14" ry="7" transform="rotate(18 184 54)" fill="#5E9F4A" />
+                  {showFruit && (
+                    <g>
+                      <path d="M 140 72 C 134 72 134 86 140 90 C 146 86 146 72 140 72 Z" fill="#D94E1F" />
+                      <path d="M 178 72 C 172 72 172 86 178 90 C 184 86 184 72 178 72 Z" fill="#EA7B1C" />
+                    </g>
+                  )}
+                </g>
+              )}
+              {showWater && renderWaterDroplets(160, soilTopY - 22, 192, hasDrainageHole)}
+              {showLabels && !isSim && s === 2 && (
+                <text x="16" y="122" fontSize="9" fill="#1B663E" fontWeight="700">
+                  Keep level →
+                </text>
+              )}
+            </g>
+          );
+        })()}
+
+        {/* ===================== BASIL ===================== */}
+        {lessonId === 'basil' && (() => {
+          const soilTopY = isSim ? 124 : s === 0 ? 150 : 124;
+          const isPinched = sim ? sim.prepDone : s >= 3;
+          const showWater = sim ? sim.watering === 'base_deep' || sim.watering === 'daily_heavy' : s === 4;
+
+          return (
+            <g>
+              <path d="M 74 118 L 246 118 L 234 192 L 86 192 Z" fill={potFill} stroke={potStroke} strokeWidth="1.5" />
+              <rect x="68" y="112" width="184" height="10" rx="3" fill={potRimFill} stroke={potStroke} strokeWidth="1.2" />
+              <path d="M 80 124 L 240 124 L 228 190 L 92 190 Z" fill="#EFE8DA" />
+              <g clipPath="url(#pot-cavity-wide)">
+                <rect x="78" y={soilTopY} width="164" height={192 - soilTopY} fill={mediumColor.base} />
+                {renderSoilTexture(84, soilTopY + 2, 152, 190 - soilTopY, effectiveMedium)}
+              </g>
+              {hasDrainageHole && <rect x="150" y="187" width="20" height="6" rx="2" fill="#5A3623" />}
+
+              <g transform={isWilting ? 'rotate(8 160 120)' : undefined}>
+                <g stroke={hasRot ? '#4D3222' : '#EADBBF'} strokeWidth="1.9" fill="none" strokeLinecap="round">
+                  <path d="M 160 130 Q 140 152 132 174" />
+                  <path d="M 160 130 Q 160 156 158 178" />
+                  <path d="M 160 130 Q 180 152 188 174" />
+                </g>
+                <line x1="160" y1="128" x2="160" y2={isPinched ? 74 : 50} stroke="#2E6F2D" strokeWidth="4" strokeLinecap="round" />
+                <ellipse cx="136" cy="100" rx="20" ry="11" transform="rotate(-18 136 100)" fill="#3F8F3D" />
+                <ellipse cx="184" cy="100" rx="20" ry="11" transform="rotate(18 184 100)" fill="#347E33" />
+                <ellipse cx="140" cy="78" rx="16" ry="9" transform="rotate(-22 140 78)" fill="#4EA24B" />
+                <ellipse cx="180" cy="78" rx="16" ry="9" transform="rotate(22 180 78)" fill="#459843" />
+                {isPinched ? (
+                  <>
+                    <line x1="146" y1="74" x2="174" y2="74" stroke="#C2412D" strokeWidth="1.4" strokeDasharray="3 3" />
+                    <ellipse cx="128" cy="60" rx="14" ry="8" transform="rotate(-26 128 60)" fill="#62B65A" />
+                    <ellipse cx="192" cy="60" rx="14" ry="8" transform="rotate(26 192 60)" fill="#58AC52" />
+                  </>
+                ) : (
+                  <ellipse cx="160" cy="46" rx="9" ry="12" fill="#65B85E" />
+                )}
+              </g>
+              {showWater && renderWaterDroplets(160, soilTopY - 22, 192, hasDrainageHole)}
+              {showLabels && !isSim && s === 3 && (
+                <text x="16" y="76" fontSize="9" fill="#1B663E" fontWeight="700">
+                  Snip above node →
+                </text>
+              )}
+            </g>
+          );
+        })()}
+
+        {/* ===================== CARROTS ===================== */}
+        {lessonId === 'carrots' && (() => {
+          const soilTopY = isSim ? 118 : s === 0 ? 190 : 118;
+          const growthScale = isSim ? Math.max(0.25, Math.min(1, 0.3 + simDays / 25)) : s <= 2 ? 0.15 : s === 3 ? 0.45 : s === 4 ? 0.72 : 1;
+          const isThinned = sim ? sim.prepDone : s >= 4;
+          const showMist = (!sim && s === 3) || sim?.watering === 'mist';
+
+          return (
+            <g>
+              {/* Deep Carrot Container */}
+              <path d="M 96 104 L 224 104 L 213 192 L 107 192 Z" fill={potFill} stroke={potStroke} strokeWidth="1.5" />
+              <rect x="91" y="98" width="138" height="10" rx="3" fill={potRimFill} stroke={potStroke} strokeWidth="1.2" />
+              <path d="M 103 110 L 217 110 L 207 190 L 113 190 Z" fill="#EFE8DA" />
+              {soilTopY < 189 && (
+                <g clipPath="url(#pot-cavity-std)">
+                  <rect x="100" y={soilTopY} width="120" height={192 - soilTopY} fill="#6A4D35" />
+                  {renderSoilTexture(102, soilTopY, 116, 190 - soilTopY, 'potting_mix')}
+                </g>
+              )}
+              {hasDrainageHole && <rect x="152" y="187" width="16" height="6" rx="2" fill="#5A3623" />}
+
+              {/* Taproots growing straight down in fine mix */}
+              {(isSim || s >= 2) && (
+                <g>
+                  {(isThinned ? [136, 160, 184] : [132, 144, 156, 168, 180, 190]).map((cx, i) => {
+                    const len = (isThinned ? 56 : 34) * growthScale;
+                    const halfW = (isThinned ? 9 : 4.5) * Math.max(0.45, growthScale);
+                    const topY = sim && sim.depthOffset < -1 ? 112 : 118;
+                    return (
+                      <g key={i}>
+                        {/* Tapered orange carrot root */}
+                        <path
+                          d={`M ${cx - halfW} ${topY} Q ${cx} ${topY + len * 1.15} ${cx + halfW} ${topY} Z`}
+                          fill={hasRot ? '#7D4F28' : '#E36E1E'}
+                        />
+                        {/* Feathery green fern tops */}
+                        <path
+                          d={`M ${cx} ${topY} Q ${cx - 8} ${topY - 26 * growthScale - 10} ${cx - 12} ${topY - 20 * growthScale - 8} M ${cx} ${topY} Q ${cx} ${topY - 34 * growthScale - 10} ${cx + 2} ${topY - 28 * growthScale - 8} M ${cx} ${topY} Q ${cx + 8} ${topY - 26 * growthScale - 10} ${cx + 12} ${topY - 20 * growthScale - 8}`}
+                          stroke="#4E9441"
+                          strokeWidth="2.4"
+                          fill="none"
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+              {showMist && (
+                <g fill="#60A5FA" opacity="0.78">
+                  <circle cx="136" cy="96" r="1.9" />
+                  <circle cx="156" cy="90" r="1.6" />
+                  <circle cx="174" cy="98" r="1.8" />
+                  <circle cx="188" cy="92" r="1.5" />
+                </g>
+              )}
+              {showLabels && !isSim && s === 4 && (
+                <text x="16" y="106" fontSize="9" fill="#1B663E" fontWeight="700">
+                  4–5 cm apart →
                 </text>
               )}
             </g>

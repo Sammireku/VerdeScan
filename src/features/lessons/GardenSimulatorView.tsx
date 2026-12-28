@@ -181,6 +181,57 @@ const PLANT_SIM_CONFIGS: Record<LessonId, PlantSimConfig> = {
     prepToggleLabel: 'Raise clay pot on pot feet',
     prepHelper: 'Prevents winter water pooling under the hole.',
   },
+  peppers: {
+    ideal: {
+      potType: 'terracotta',
+      medium: 'potting_mix',
+      depthOffset: 0,
+      mulch: 'straw',
+      watering: 'base_deep',
+      sunlight: 'full_sun',
+      prepDone: true,
+    },
+    depthLabel: 'Stem collar depth',
+    depthUnit: 'cm vs soil',
+    depthMinLabel: 'Too high',
+    depthMaxLabel: 'Buried deep',
+    prepToggleLabel: 'Pinch first central flower bud',
+    prepHelper: 'Redirects energy into stronger branching and higher yields.',
+  },
+  basil: {
+    ideal: {
+      potType: 'wide_pot',
+      medium: 'potting_mix',
+      depthOffset: 0,
+      mulch: 'none',
+      watering: 'base_deep',
+      sunlight: 'full_sun',
+      prepDone: true,
+    },
+    depthLabel: 'Stem depth',
+    depthUnit: 'cm vs soil',
+    depthMinLabel: 'Too high',
+    depthMaxLabel: 'Buried deep',
+    prepToggleLabel: 'Pinch tips right above a leaf-node pair',
+    prepHelper: 'Turns one tall stem into two bushy branches and stops flowering.',
+  },
+  carrots: {
+    ideal: {
+      potType: 'terracotta',
+      medium: 'potting_mix',
+      depthOffset: 0,
+      mulch: 'none',
+      watering: 'mist',
+      sunlight: 'full_sun',
+      prepDone: true,
+    },
+    depthLabel: 'Seed/crown depth',
+    depthUnit: 'cm vs soil',
+    depthMinLabel: 'Exposed',
+    depthMaxLabel: 'Buried deep',
+    prepToggleLabel: 'Thin sprouts to 4–5 cm apart (snip, don’t pull)',
+    prepHelper: 'Gives taproots room to swell straight without disturbing neighbors.',
+  },
 };
 
 const POT_OPTIONS: { value: CutawaySimState['potType']; label: string }[] = [
@@ -410,6 +461,63 @@ function evaluateSimulation(
     }
   }
 
+  if (plantId === 'peppers') {
+    if (state.depthOffset === 0) {
+      add('Depth', 'good', 'Stem collar sits flush with the old soil line — protected from collar rot.');
+    } else if (state.depthOffset >= 1) {
+      add('Depth', 'bad', 'Unlike tomatoes, burying pepper stems traps moisture and invites collar rot.');
+    } else {
+      add('Depth', 'warn', 'Exposed upper roots dry out quickly in warm sunny weather.');
+    }
+    if (state.prepDone) {
+      add('First bud', 'good', 'Pinching the crown bud fuels a wider, higher-yielding bush.');
+    } else {
+      add('First bud', 'warn', 'Leaving the first bud slows overall branching and fruit set.');
+    }
+    if (state.sunlight === 'full_sun') {
+      add('Sunlight', 'good', 'Full sun keeps soil warm and ripens sweeter peppers.');
+    } else {
+      add('Sunlight', 'bad', 'Peppers stall and drop flowers without 6–8 hours of warm sun.');
+    }
+  }
+
+  if (plantId === 'basil') {
+    if (state.prepDone) {
+      add('Pinching', 'good', 'Snipping above a leaf node doubles your branches and delays bolting.');
+    } else {
+      add('Pinching', 'warn', 'Unpinched basil grows leggy and flowers early, turning leaves bitter.');
+    }
+    if (state.medium === 'potting_mix') {
+      add('Medium', 'good', 'Warm, humus-rich potting mix supports aromatic tender leaves.');
+    } else if (state.medium === 'garden_soil') {
+      add('Medium', 'warn', 'Garden soil compacts in containers and slows basil drainage.');
+    }
+    if (state.sunlight === 'full_sun') {
+      add('Sunlight', 'good', 'Warm sunlight builds rich essential oils and strong stems.');
+    } else {
+      add('Sunlight', 'warn', 'Basil stretches pale and soft without bright warm light.');
+    }
+  }
+
+  if (plantId === 'carrots') {
+    if (state.prepDone) {
+      add('Thinning', 'good', 'Snipped seedlings spaced 4–5 cm apart grow plump and straight.');
+    } else {
+      add('Thinning', 'warn', 'Crowded carrots twist together and stay pencil-thin.');
+    }
+    if (state.medium === 'potting_mix') {
+      add('Medium', 'good', 'Fine, stone-free mix prevents forked or stunted taproots.');
+    } else if (state.medium === 'garden_soil' || state.medium === 'orchid_bark') {
+      add('Medium', 'bad', 'Lumps, stones, or coarse bark cause carrots to fork sideways.');
+    }
+    if (state.depthOffset < -1) {
+      add('Shoulders', 'warn', 'Exposed carrot shoulders turn green and bitter in direct sun.');
+    }
+    if (state.watering === 'mist' || state.watering === 'base_deep') {
+      add('Watering', 'good', 'Gentle steady moisture prevents surface crusting and split roots.');
+    }
+  }
+
   const status: SimHealthStatus = badCount > 0 ? 'failing' : warnCount > 0 ? 'risk' : 'thriving';
   const score = Math.max(12, Math.min(100, 100 - badCount * 28 - warnCount * 12));
   const headline =
@@ -568,7 +676,12 @@ export function GardenSimulatorView({
           ? 'weekly_soak'
           : 'base_deep',
       sunlight:
-        nextId === 'tomatoes' || nextId === 'strawberries' || nextId === 'lavender'
+        nextId === 'tomatoes' ||
+        nextId === 'strawberries' ||
+        nextId === 'lavender' ||
+        nextId === 'peppers' ||
+        nextId === 'basil' ||
+        nextId === 'carrots'
           ? 'full_sun'
           : 'bright_indirect',
       prepDone: false,

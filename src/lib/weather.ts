@@ -515,3 +515,163 @@ export function generateFarmRecommendations(
 
   return recs;
 }
+
+export type LeafWetnessLevel = 'low' | 'moderate' | 'high' | 'critical';
+
+export interface LeafWetnessRisk {
+  level: LeafWetnessLevel;
+  score: number; // 0..100
+  dewSpreadC: number;
+  estimatedWetHours: number;
+  label: string;
+  headline: string;
+  summary: string;
+  diseasesAtRisk: string[];
+  preventionSteps: string[];
+}
+
+export function computeLeafWetnessRisk(
+  weather: Pick<
+    FullWeatherReport,
+    'temperature' | 'humidity' | 'dewPoint' | 'windSpeed' | 'rainChance' | 'rainExpectedMm'
+  >
+): LeafWetnessRisk {
+  const temp = weather.temperature;
+  const rh = Math.max(0, Math.min(100, weather.humidity));
+  const dewSpreadC = Number(Math.max(0, temp - weather.dewPoint).toFixed(1));
+  const wind = Math.max(0, weather.windSpeed);
+  const rainChance = Math.max(0, Math.min(100, weather.rainChance));
+  const rainMm = Math.max(0, weather.rainExpectedMm);
+
+  // Leaf wetness score blends relative humidity, dew-point proximity, rain likelihood, temp band, and airflow drying
+  let score = 0;
+
+  // Humidity contribution (0..42)
+  if (rh >= 90) score += 42;
+  else if (rh >= 80) score += 32 + ((rh - 80) / 10) * 10;
+  else if (rh >= 65) score += 16 + ((rh - 65) / 15) * 16;
+  else score += (rh / 65) * 16;
+
+  // Dew-point spread contribution (0..28): <= 2°C means condensation forms readily on leaves
+  if (dewSpreadC <= 1.5) score += 28;
+  else if (dewSpreadC <= 3.0) score += 20;
+  else if (dewSpreadC <= 5.0) score += 11;
+  else if (dewSpreadC <= 8.0) score += 4;
+
+  // Rain likelihood & volume contribution (0..22)
+  score += (rainChance / 100) * 16 + Math.min(6, rainMm * 1.2);
+
+  // Pathogen-friendly temperature band bonus (12–28°C favors most blights & mildews)
+  if (temp >= 12 && temp <= 26) score += 12;
+  else if (temp > 26 && temp <= 31) score += 7;
+  else if (temp >= 6 && temp < 12) score += 6;
+
+  // Airflow reduces leaf wetness persistence
+  if (wind >= 18) score -= 12;
+  else if (wind >= 10) score -= 6;
+  else if (wind <= 3) score += 6;
+
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+
+  // Estimate hours of standing canopy moisture per day
+  const estimatedWetHours = Number(
+    Math.max(
+      0,
+      Math.min(
+        18,
+        (clamped / 100) * 13 + (rainChance >= 60 ? 2 : 0) - (wind >= 16 ? 2 : 0)
+      )
+    ).toFixed(1)
+  );
+
+  let level: LeafWetnessLevel = 'low';
+  let label = 'Low Risk';
+  let headline = 'Dry canopy — low fungal pressure';
+  let summary =
+    'Current dew spread and airflow help foliage dry quickly. Safe window for normal watering and routine scouting.';
+
+  if (clamped >= 78) {
+    level = 'critical';
+    label = 'Critical Alert';
+    headline = 'Prolonged leaf wetness — high blight risk';
+    summary =
+      'Air is near saturation with slow drying. Foliar condensation and splash moisture strongly favor rapid fungal and bacterial spread.';
+  } else if (clamped >= 56) {
+    level = 'high';
+    label = 'High Risk';
+    headline = 'Dew & humidity favor mildew spores';
+    summary =
+      'Foliage is likely staying damp for extended stretches. Keep water off leaves and prioritize airflow around lower stems.';
+  } else if (clamped >= 34) {
+    level = 'moderate';
+    label = 'Moderate Watch';
+    headline = 'Damp mornings possible — monitor closely';
+    summary =
+      'Mild moisture build-up may linger near sunrise or after rain. Water early at the base so leaves dry fast.';
+  }
+
+  // Determine specific crop diseases favored by current temperature + moisture
+  const diseasesAtRisk: string[] = [];
+  if (clamped >= 52 && temp >= 10 && temp <= 24) {
+    diseasesAtRisk.push('Late Blight');
+  }
+  if (clamped >= 48 && temp >= 16 && temp <= 30) {
+    diseasesAtRisk.push('Early Blight');
+  }
+  if (rh >= 60 && temp >= 18 && temp <= 29) {
+    diseasesAtRisk.push('Powdery Mildew');
+  }
+  if (clamped >= 56 && temp >= 10 && temp <= 22) {
+    diseasesAtRisk.push('Downy Mildew');
+  }
+  if (clamped >= 68 && temp >= 14 && temp <= 25) {
+    diseasesAtRisk.push('Gray Mold (Botrytis)');
+  }
+  if (rainChance >= 50 && clamped >= 40) {
+    diseasesAtRisk.push('Bacterial Leaf Spot');
+  }
+  if (diseasesAtRisk.length === 0 && clamped >= 34) {
+    diseasesAtRisk.push('Leaf Spot');
+  }
+
+  // Organic-first cultural prevention steps (no synthetic chemical dosing)
+  const preventionSteps: string[] =
+    level === 'critical'
+      ? [
+          'Water soil root zones only before 9 AM — avoid overhead sprinklers completely.',
+          'Space plants and pinch crowded lower leaves to boost canopy airflow.',
+          'Apply dry straw or bark mulch so rain does not splash soil spores onto leaves.',
+          'Scout leaf undersides daily and remove spotted foliage into trash, not compost.',
+        ]
+      : level === 'high'
+      ? [
+          'Switch to base watering in early morning so foliage dries in daylight.',
+          'Open up dense centers on tomatoes, squash, and peppers for airflow.',
+          'Avoid working among wet plants to stop transferring fungal spores.',
+          'Check older lower leaves for yellow halos, gray fuzz, or white powder.',
+        ]
+      : level === 'moderate'
+      ? [
+          'Water at the soil line early in the morning rather than at dusk.',
+          'Refresh mulch around beds to keep lower leaves off damp soil.',
+          'Inspect shaded lower foliage once or twice this week.',
+        ]
+      : [
+          'Maintain morning base watering and regular spacing between pots.',
+          'Good airflow today makes it safe to prune crowded stems cleanly.',
+          'Keep mulch topped up to conserve root moisture as temperatures rise.',
+        ];
+
+  return {
+    level,
+    score: clamped,
+    dewSpreadC,
+    estimatedWetHours,
+    label,
+    headline,
+    summary,
+    diseasesAtRisk,
+    preventionSteps,
+  };
+}
+

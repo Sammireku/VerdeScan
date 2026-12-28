@@ -17,6 +17,8 @@ import {
   CheckCircle2,
   ArrowDownToLine,
   Sprout,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import type { LessonHotspot, LessonId } from '../../lib/planting-lessons';
 import {
@@ -44,6 +46,7 @@ export interface PottingBench3DStageProps {
   stepNumberLabel?: string;
   stepTitle?: string;
   stepShort?: string;
+  stepDetail?: string;
   isTricky?: boolean;
   /** Fill parent edge-to-edge without border/radius and frame clear of top bar + bottom dock */
   fullScreen?: boolean;
@@ -139,6 +142,20 @@ function getCameraPreset(
       if (stepIndex === 2) return { pos: [0.22, 1.72, 4.65], target: [0, 1.02, 0] };
       if (stepIndex === 4) return { pos: [-0.15, 1.78, 5.35], target: [-0.1, 1.05, 0] };
       return { pos: [0.28, 2.0, 5.45], target: [0, 1.15, 0] };
+    case 'peppers':
+      if (stepIndex === 0) return { pos: [-0.2, 3.3, 3.45], target: [0, 0.55, 0] };
+      if (stepIndex === 2) return { pos: [0.1, 1.56, 4.68], target: [0, 0.96, 0] };
+      if (stepIndex === 4) return { pos: [-0.15, 1.78, 5.35], target: [-0.1, 1.02, 0] };
+      return { pos: [0.24, 1.98, 5.3], target: [0, 1.14, 0] };
+    case 'basil':
+      if (stepIndex === 2 || stepIndex === 3) return { pos: [0.14, 1.9, 4.45], target: [0, 1.08, 0] };
+      if (stepIndex === 4) return { pos: [-0.18, 1.82, 5.25], target: [-0.08, 0.98, 0] };
+      return { pos: [-0.24, 2.1, 5.15], target: [0, 1.0, 0] };
+    case 'carrots':
+      if (stepIndex === 0) return { pos: [-0.15, 3.4, 3.3], target: [0, 0.45, 0.05] };
+      if (stepIndex === 3) return { pos: [-0.12, 2.08, 4.75], target: [0, 0.88, 0] };
+      if (stepIndex === 4) return { pos: [0.14, 1.62, 4.65], target: [0, 0.94, 0] };
+      return { pos: [0.16, 1.72, 4.95], target: [0, 0.86, 0] };
   }
 }
 
@@ -182,6 +199,18 @@ function getHotspotAnchors(
     'strawberries-5': [
       { pos: [-0.34, 1.12, 0.22], side: 'right' },
       { pos: [0.12, 0.18, 0.84], side: 'right' },
+    ],
+    'peppers-2': [
+      { pos: [-0.04, 1.12, 0.28], side: 'left' },
+      { pos: [0.12, 0.88, 0.34], side: 'right' },
+    ],
+    'basil-3': [
+      { pos: [0.02, 1.56, 0.18], side: 'right' },
+      { pos: [-0.22, 1.38, 0.24], side: 'left' },
+    ],
+    'carrots-4': [
+      { pos: [-0.28, 1.18, 0.24], side: 'left' },
+      { pos: [0.28, 1.18, 0.24], side: 'right' },
     ],
   };
 
@@ -397,14 +426,44 @@ function buildWateringCan(): THREE.Group {
   spout.castShadow = true;
   can.add(spout);
 
-  // Spout rose tip
+  // Subtle rolled rim bands around body for realistic pressed enamel look
+  const rimBandMat = new THREE.MeshStandardMaterial({
+    color: '#D8CEB4',
+    roughness: 0.34,
+    metalness: 0.14,
+  });
+  const topRimRing = new THREE.Mesh(new THREE.TorusGeometry(0.382, 0.018, 10, 32), rimBandMat);
+  topRimRing.rotation.x = Math.PI / 2;
+  topRimRing.position.y = 0.955;
+  can.add(topRimRing);
+  const botRimRing = new THREE.Mesh(new THREE.TorusGeometry(0.462, 0.02, 10, 32), rimBandMat);
+  botRimRing.rotation.x = Math.PI / 2;
+  botRimRing.position.y = 0.02;
+  can.add(botRimRing);
+
+  // Spout rose tip with brushed-brass sprinkler face plate
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: '#C79F5B',
+    roughness: 0.32,
+    metalness: 0.58,
+  });
   const rose = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.052, 0.12, 14),
-    enamelMat
+    new THREE.CylinderGeometry(0.115, 0.052, 0.13, 16),
+    brassMat
   );
   rose.position.set(1.4, 0.95, 0);
   rose.rotation.z = -1.1;
   can.add(rose);
+
+  const roseFace = new THREE.Mesh(
+    new THREE.CircleGeometry(0.108, 16),
+    new THREE.MeshStandardMaterial({ color: '#4E3F29', roughness: 0.72, metalness: 0.3 })
+  );
+  roseFace.position.set(1.458, 0.978, 0);
+  roseFace.rotation.y = Math.PI / 2;
+  roseFace.rotation.z = -1.1;
+  roseFace.rotation.x = 0.48;
+  can.add(roseFace);
 
   return can;
 }
@@ -457,6 +516,7 @@ export function PottingBench3DStage({
   stepNumberLabel,
   stepTitle,
   stepShort,
+  stepDetail,
   isTricky = false,
   fullScreen = false,
   bottomSafePx = 0,
@@ -465,10 +525,18 @@ export function PottingBench3DStage({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<(SVGLineElement | null)[]>([]);
   const dotRefs = useRef<(SVGCircleElement | null)[]>([]);
-  const chipRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const resetReqRef = useRef<number>(0);
   const [webglFailed, setWebglFailed] = useState(false);
   const [userOrbited, setUserOrbited] = useState(false);
+  const [expandedHotspotIdx, setExpandedHotspotIdx] = useState<number | null>(null);
+  const [captionExpanded, setCaptionExpanded] = useState(false);
+
+  // Collapse any open callout smoothly when switching lessons or steps
+  useEffect(() => {
+    setExpandedHotspotIdx(null);
+    setCaptionExpanded(false);
+  }, [lessonId, stepIndex]);
 
   const propsRef = useRef({
     lessonId,
@@ -478,6 +546,7 @@ export function PottingBench3DStage({
     showLabels,
     fullScreen,
     bottomSafePx,
+    expandedHotspotIdx,
   });
   propsRef.current = {
     lessonId,
@@ -487,6 +556,7 @@ export function PottingBench3DStage({
     showLabels,
     fullScreen,
     bottomSafePx,
+    expandedHotspotIdx,
   };
 
   const activePresetKey = `${lessonId}-${sim ? 'sim' : stepIndex}-${fullScreen ? 'fs' : 'card'}`;
@@ -646,9 +716,36 @@ export function PottingBench3DStage({
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#DFECF4', 0.5);
-    rimLight.position.set(-4.5, 3.2, -3.5);
+    const rimLight = new THREE.DirectionalLight('#FFF3DC', 0.72);
+    rimLight.position.set(-4.5, 3.8, -3.5);
     scene.add(rimLight);
+
+    // Delicate sunlit dust / pollen motes drifting slowly through the studio air
+    const moteCount = isSoftwareGl ? 18 : 48;
+    const moteBase = new Float32Array(moteCount * 3);
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      const mx = ((i * 73) % 100) / 100 * 6.8 - 3.4;
+      const my = ((i * 41) % 100) / 100 * 3.1 + 0.35;
+      const mz = ((i * 29) % 100) / 100 * 4.4 - 2.2;
+      moteBase[i * 3] = mx;
+      moteBase[i * 3 + 1] = my;
+      moteBase[i * 3 + 2] = mz;
+      motePos[i * 3] = mx;
+      motePos[i * 3 + 1] = my;
+      motePos[i * 3 + 2] = mz;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: '#FFF6DB',
+      size: 0.048,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    });
+    const dustMotes = new THREE.Points(moteGeo, moteMat);
+    scene.add(dustMotes);
 
     // Procedural PBR textures
     const oakTex = createOakBenchTextures(maxAniso);
@@ -665,6 +762,9 @@ export function PottingBench3DStage({
       orchids: createSeedPacketTexture('Orchid', maxAniso),
       succulents: createSeedPacketTexture('Succulent', maxAniso),
       lavender: createSeedPacketTexture('Lavender', maxAniso),
+      peppers: createSeedPacketTexture('Pepper', maxAniso),
+      basil: createSeedPacketTexture('Basil', maxAniso),
+      carrots: createSeedPacketTexture('Carrot', maxAniso),
     };
 
     const mediumTexCache: Record<
@@ -839,26 +939,64 @@ export function PottingBench3DStage({
     const wateringCan = buildWateringCan();
     canRig.add(wateringCan);
 
-    // Arcing translucent blue water stream pouring right out of the spout!
+    // Arcing translucent water stream + animated flowing droplets + soil splash ripples
     const streamCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(1.44, 0.92, 0),
-      new THREE.Vector3(1.64, 0.76, 0),
-      new THREE.Vector3(1.74, 0.42, 0),
-      new THREE.Vector3(1.78, 0.02, 0),
+      new THREE.Vector3(1.46, 0.96, 0),
+      new THREE.Vector3(1.68, 0.78, 0),
+      new THREE.Vector3(1.78, 0.42, 0),
+      new THREE.Vector3(1.82, -0.02, 0),
     ]);
     const pourStreamMat = new THREE.MeshPhysicalMaterial({
-      color: '#6BB8E8',
-      roughness: 0.06,
+      color: '#7EC8F2',
+      roughness: 0.05,
+      transmission: 0.12,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.74,
       depthWrite: false,
     });
     const pourStream = new THREE.Mesh(
-      new THREE.TubeGeometry(streamCurve, 20, 0.036, 10, false),
+      new THREE.TubeGeometry(streamCurve, 24, 0.032, 10, false),
       pourStreamMat
     );
     canRig.add(pourStream);
+
+    const pourBeadGeo = new THREE.SphereGeometry(0.032, 8, 8);
+    const pourBeadMat = new THREE.MeshPhysicalMaterial({
+      color: '#B5E4FF',
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const pourBeads: { mesh: THREE.Mesh; offset: number; speed: number; spreadZ: number }[] = [];
+    for (let i = 0; i < 10; i++) {
+      const bead = new THREE.Mesh(pourBeadGeo, pourBeadMat);
+      canRig.add(bead);
+      pourBeads.push({
+        mesh: bead,
+        offset: i / 10,
+        speed: 1.35 + (i % 3) * 0.22,
+        spreadZ: ((i % 5) - 2) * 0.014,
+      });
+    }
     scene.add(canRig);
+
+    // Expanding concentric splash ripple rings on top of the pot soil when pouring
+    const rippleRings: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }[] = [];
+    for (let i = 0; i < 2; i++) {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: '#BCE5FB',
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const rMesh = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.092, 24), rMat);
+      rMesh.rotation.x = -Math.PI / 2;
+      rMesh.position.set(-0.24, 1.12, 0.08);
+      scene.add(rMesh);
+      rippleRings.push({ mesh: rMesh, mat: rMat, phase: i * 0.5 });
+    }
 
     // 2. Cream ceramic potting-mix bowl & pale wooden soil scoop (right side!)
     const bowlRig = new THREE.Group();
@@ -968,14 +1106,18 @@ export function PottingBench3DStage({
 
     // 6. Clipped lower tomato leaves resting flat on the bench (Step 3–7!)
     const clippedLeavesGroup = new THREE.Group();
-    const leafMat = new THREE.MeshStandardMaterial({
+    const leafMat = new THREE.MeshPhysicalMaterial({
       color: '#5C983E',
-      roughness: 0.56,
+      roughness: 0.46,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.54,
       side: THREE.DoubleSide,
     });
-    const leafDarkMat = new THREE.MeshStandardMaterial({
+    const leafDarkMat = new THREE.MeshPhysicalMaterial({
       color: '#3F6F36',
-      roughness: 0.48,
+      roughness: 0.42,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.5,
       side: THREE.DoubleSide,
     });
     [
@@ -992,26 +1134,47 @@ export function PottingBench3DStage({
 
     // 7. Strawberry-specific props: berry bowl, golden straw pile & linen mat w/ crowns
     const strawPropsGroup = new THREE.Group();
-    // Little kraft berry bowl filled with red strawberries
+    // Little kraft berry bowl filled with tapered red strawberries & leafy green calyx caps
     const berryBowl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.24, 0.22, 18),
-      new THREE.MeshStandardMaterial({ color: '#D3C2A3', roughness: 0.92 })
+      new THREE.CylinderGeometry(0.34, 0.24, 0.22, 20),
+      new THREE.MeshStandardMaterial({ color: '#D3C2A3', roughness: 0.9 })
     );
     berryBowl.position.set(-1.35, 0.11, 0.72);
     berryBowl.castShadow = true;
     strawPropsGroup.add(berryBowl);
-    const berryMat = new THREE.MeshStandardMaterial({ color: '#CC2C3E', roughness: 0.26 });
+    const berryMat = new THREE.MeshPhysicalMaterial({
+      color: '#C9283B',
+      roughness: 0.24,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.36,
+    });
+    const berryGeo = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.001, -0.095),
+        new THREE.Vector2(0.048, -0.06),
+        new THREE.Vector2(0.084, 0.0),
+        new THREE.Vector2(0.078, 0.058),
+        new THREE.Vector2(0.026, 0.085),
+      ],
+      14
+    );
+    const calyxGeo = new THREE.ConeGeometry(0.068, 0.028, 6);
     [
-      [-1.44, 0.24, 0.68],
-      [-1.26, 0.24, 0.72],
-      [-1.36, 0.27, 0.64],
-      [-1.32, 0.25, 0.8],
-      [-1.48, 0.22, 0.78],
-    ].forEach(([bx, by, bz]) => {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 12), berryMat);
-      b.scale.set(1, 1.15, 1);
-      b.position.set(bx, by, bz);
-      strawPropsGroup.add(b);
+      [-1.44, 0.24, 0.68, 0.25],
+      [-1.26, 0.24, 0.72, -0.35],
+      [-1.36, 0.27, 0.64, 0.1],
+      [-1.32, 0.25, 0.8, -0.18],
+      [-1.48, 0.22, 0.78, 0.4],
+    ].forEach(([bx, by, bz, tilt]) => {
+      const berry = new THREE.Group();
+      const body = new THREE.Mesh(berryGeo, berryMat);
+      const cap = new THREE.Mesh(calyxGeo, leafDarkMat);
+      cap.position.y = 0.086;
+      cap.rotation.x = Math.PI;
+      berry.add(body, cap);
+      berry.position.set(bx, by, bz);
+      berry.rotation.set(tilt, bx * 3, tilt * 0.6);
+      strawPropsGroup.add(berry);
     });
     // Golden straw mulch pile (left)
     const strawPileMat = new THREE.MeshStandardMaterial({ color: '#E2C978', roughness: 0.94 });
@@ -1535,6 +1698,184 @@ export function PottingBench3DStage({
     lavGroup.add(lavSpikes);
     potRig.add(lavGroup);
 
+    // ==================== 7. PEPPER MODEL ====================
+    const pepperGroup = new THREE.Group();
+    const pStem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.072, 1.12, 12), stemMat);
+    pStem.position.y = 0.56;
+    pStem.castShadow = true;
+    pepperGroup.add(pStem);
+
+    // Branching fork leaders
+    const pForkLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 0.62, 10), stemMat);
+    pForkLeft.position.set(-0.22, 1.24, 0.04);
+    pForkLeft.rotation.z = 0.58;
+    const pForkRight = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 0.62, 10), stemMat);
+    pForkRight.position.set(0.22, 1.24, -0.02);
+    pForkRight.rotation.z = -0.58;
+    pepperGroup.add(pForkLeft, pForkRight);
+
+    // Glossy broad pepper leaves
+    const pCanopy = new THREE.Group();
+    [
+      [-0.36, 1.28, 0.14, -0.35, -0.4],
+      [0.36, 1.26, 0.12, -0.32, 0.4],
+      [-0.18, 1.48, -0.18, 0.3, -0.2],
+      [0.22, 1.46, -0.14, 0.25, 0.22],
+      [-0.52, 1.1, 0.04, -0.42, -0.7],
+      [0.52, 1.12, 0.06, -0.42, 0.7],
+    ].forEach(([lx, ly, lz, rx, rz], idx) => {
+      const lf = makeLeaf(0.42, 0.24, idx % 2 === 0 ? leafMat : leafDarkMat, 0.02);
+      lf.position.set(lx, ly, lz);
+      lf.rotation.set(rx, idx * 0.9, rz);
+      pCanopy.add(lf);
+    });
+    pepperGroup.add(pCanopy);
+
+    // Glossy bell/chili pods (clearcoated)
+    const pepperPods = new THREE.Group();
+    const redPodMat = new THREE.MeshPhysicalMaterial({
+      color: '#D9431C',
+      roughness: 0.18,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.2,
+    });
+    const orangePodMat = new THREE.MeshPhysicalMaterial({
+      color: '#EC8218',
+      roughness: 0.18,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.2,
+    });
+    const podGeo = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.002, -0.22),
+        new THREE.Vector2(0.09, -0.18),
+        new THREE.Vector2(0.14, -0.02),
+        new THREE.Vector2(0.12, 0.12),
+        new THREE.Vector2(0.04, 0.16),
+      ],
+      14
+    );
+    const pPod1 = new THREE.Mesh(podGeo, redPodMat);
+    pPod1.position.set(-0.28, 0.92, 0.18);
+    pPod1.rotation.z = 0.16;
+    const pPod2 = new THREE.Mesh(podGeo, orangePodMat);
+    pPod2.position.set(0.3, 0.94, 0.16);
+    pPod2.rotation.z = -0.18;
+    const pPod3 = new THREE.Mesh(podGeo, redPodMat);
+    pPod3.scale.setScalar(0.8);
+    pPod3.position.set(0.06, 1.08, -0.2);
+    pepperPods.add(pPod1, pPod2, pPod3);
+    pepperGroup.add(pepperPods);
+
+    // First crown bud indicator before pinching
+    const pCrownBud = new THREE.Mesh(
+      new THREE.SphereGeometry(0.065, 10, 10),
+      new THREE.MeshStandardMaterial({ color: '#F7E7B4', roughness: 0.65 })
+    );
+    pCrownBud.position.set(0, 1.06, 0.08);
+    pepperGroup.add(pCrownBud);
+
+    // Support bamboo cane
+    const pStake = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.036, 2.05, 8),
+      new THREE.MeshStandardMaterial({ color: '#A37C4C', roughness: 0.85 })
+    );
+    pStake.position.set(0.36, 1.02, -0.12);
+    pStake.castShadow = true;
+    pepperGroup.add(pStake);
+    potRig.add(pepperGroup);
+
+    // ==================== 8. BASIL MODEL ====================
+    const basilGroup = new THREE.Group();
+    const basilStemMat = new THREE.MeshStandardMaterial({ color: '#397B35', roughness: 0.58 });
+    const basilLeafMat = new THREE.MeshPhysicalMaterial({
+      color: '#439741',
+      roughness: 0.34,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.42,
+      side: THREE.DoubleSide,
+    });
+    const basilTipGroup = new THREE.Group();
+    const basilCenter = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.052, 0.96, 10), basilStemMat);
+    basilCenter.position.y = 0.48;
+    basilGroup.add(basilCenter);
+
+    // Opposite glossy rounded basil leaf pairs
+    const addBasilPair = (parent: THREE.Object3D, y: number, len: number, wid: number, rotY: number) => {
+      for (const side of [-1, 1]) {
+        const lf = makeLeaf(len, wid, basilLeafMat, 0.04);
+        lf.position.set(Math.cos(rotY) * side * 0.08, y, Math.sin(rotY) * side * 0.08);
+        lf.rotation.set(-0.22, rotY + (side < 0 ? Math.PI : 0), -0.35);
+        parent.add(lf);
+      }
+    };
+    addBasilPair(basilGroup, 0.32, 0.44, 0.28, 0.0);
+    addBasilPair(basilGroup, 0.54, 0.42, 0.26, Math.PI / 2);
+    addBasilPair(basilGroup, 0.74, 0.38, 0.24, 0.3);
+    // Two side stems branching outward after pinching
+    const bSideBranches = new THREE.Group();
+    addBasilPair(bSideBranches, 0.88, 0.34, 0.22, 0.1);
+    addBasilPair(bSideBranches, 0.98, 0.3, 0.2, Math.PI / 2);
+    basilGroup.add(bSideBranches);
+    // Tall unpinched tip flower spike
+    const bTipStem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.48, 8), basilStemMat);
+    bTipStem.position.y = 1.1;
+    const bTipFlower = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.055, 0.22, 6, 10),
+      new THREE.MeshStandardMaterial({ color: '#D8DFC8', roughness: 0.7 })
+    );
+    bTipFlower.position.y = 1.38;
+    basilTipGroup.add(bTipStem, bTipFlower);
+    basilGroup.add(basilTipGroup);
+    // Companion stems to look lush in wide pot
+    [-0.36, 0.36].forEach((ox, idx) => {
+      const sub = new THREE.Group();
+      const sMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.72, 8), basilStemMat);
+      sMesh.position.y = 0.36;
+      sub.add(sMesh);
+      addBasilPair(sub, 0.32, 0.36, 0.22, idx * 0.6 + 0.3);
+      addBasilPair(sub, 0.56, 0.32, 0.2, idx * 0.6 + 1.8);
+      sub.position.set(ox, 0, 0.14);
+      sub.rotation.z = ox > 0 ? -0.14 : 0.14;
+      basilGroup.add(sub);
+    });
+    potRig.add(basilGroup);
+
+    // ==================== 9. CARROT MODEL ====================
+    const carrotGroup = new THREE.Group();
+    const carrotMat = new THREE.MeshStandardMaterial({ color: '#E36C1C', roughness: 0.58 });
+    const carrotTopMat = new THREE.MeshStandardMaterial({ color: '#4E9441', roughness: 0.72, side: THREE.DoubleSide });
+    const carrotEntries: THREE.Group[] = [];
+    const carrotGeo = new THREE.ConeGeometry(0.115, 0.74, 14);
+    const carrotPositions = [
+      { x: -0.32, z: 0.26, crowdedOnly: false },
+      { x: 0.0, z: 0.28, crowdedOnly: false },
+      { x: 0.32, z: 0.26, crowdedOnly: false },
+      { x: -0.16, z: 0.34, crowdedOnly: true },
+      { x: 0.16, z: 0.34, crowdedOnly: true },
+    ];
+    carrotPositions.forEach(({ x, z, crowdedOnly }, idx) => {
+      const c = new THREE.Group();
+      const rootMesh = new THREE.Mesh(carrotGeo, carrotMat);
+      rootMesh.position.y = -0.36;
+      rootMesh.rotation.x = Math.PI; // point down into the sifted soil cutaway!
+      rootMesh.scale.set(crowdedOnly ? 0.55 : 1, 1, crowdedOnly ? 0.55 : 1);
+      c.add(rootMesh);
+      // Feathery fern-like foliage cluster above the soil
+      for (let f = 0; f < 5; f++) {
+        const ang = (f / 5) * Math.PI * 2 + idx * 0.4;
+        const frond = makeLeaf(crowdedOnly ? 0.34 : 0.52, 0.09, carrotTopMat, 0.02);
+        frond.position.set(Math.cos(ang) * 0.04, 0.02, Math.sin(ang) * 0.04);
+        frond.rotation.set(-0.55 + Math.sin(ang) * 0.2, ang, 0.18);
+        c.add(frond);
+      }
+      c.position.set(x, 0, z);
+      c.userData = { crowdedOnly };
+      carrotEntries.push(c);
+      carrotGroup.add(c);
+    });
+    potRig.add(carrotGroup);
+
     // Subtle mist/drain droplets
     const dropsGroup = new THREE.Group();
     const dropMat = new THREE.MeshStandardMaterial({ color: '#5BA9E6', transparent: true, opacity: 0.82 });
@@ -1554,6 +1895,7 @@ export function PottingBench3DStage({
     let lastResetToken = resetReqRef.current;
     let lastLessonForPacket: LessonId = propsRef.current.lessonId;
     const _vec = new THREE.Vector3();
+    const _dropPt = new THREE.Vector3();
 
     const projectHotspots = () => {
       const cur = propsRef.current;
@@ -1586,17 +1928,18 @@ export function PottingBench3DStage({
         const ay = (-_vec.y * 0.5 + 0.5) * ch;
 
         // Place white pill cleanly to left or right of the olive dot inside safe viewing band
-        const chipW = Math.min(182, cw * 0.44);
+        const isExpanded = cur.expandedHotspotIdx === i;
+        const chipW = isExpanded ? Math.min(242, cw - 24) : Math.min(186, cw * 0.46);
         const topSafe = cur.fullScreen ? Math.min(184, ch * 0.26) : 92;
-        const botSafe = cur.fullScreen ? cur.bottomSafePx + 42 : 52;
+        const botSafe = cur.fullScreen ? cur.bottomSafePx + (isExpanded ? 68 : 42) : isExpanded ? 74 : 52;
         const targetY = Math.max(
           topSafe,
           Math.min(ch - botSafe, ay + (i - (cur.hotspots.length - 1) * 0.5) * 18)
         );
         const targetEdgeX =
           anc.side === 'left'
-            ? Math.max(12 + chipW * 0.72, ax - 36)
-            : Math.min(cw - 12 - chipW * 0.72, ax + 36);
+            ? Math.max(12 + Math.min(chipW, 160) * 0.55, ax - 36)
+            : Math.min(cw - 12 - Math.min(chipW, 160) * 0.55, ax + 36);
 
         dot.setAttribute('cx', String(ax));
         dot.setAttribute('cy', String(ay));
@@ -1609,17 +1952,25 @@ export function PottingBench3DStage({
         line.style.opacity = '1';
 
         chip.style.opacity = '1';
+        chip.style.zIndex = isExpanded ? '30' : '10';
         chip.style.maxWidth = `${Math.round(chipW)}px`;
         chip.style.top = `${targetY}px`;
-        if (anc.side === 'left') {
+        if (isExpanded) {
+          // Center expanded card neatly over its horizontal half so full text is easy to read
+          const desiredLeft =
+            anc.side === 'left'
+              ? Math.max(12, Math.min(cw - chipW - 12, ax - chipW * 0.65))
+              : Math.max(12, Math.min(cw - chipW - 12, ax - chipW * 0.35));
+          chip.style.left = `${desiredLeft}px`;
+          chip.style.right = 'auto';
+        } else if (anc.side === 'left') {
           chip.style.left = `${Math.max(10, Math.min(ax - 22, cw * 0.38) - chipW)}px`;
           chip.style.right = 'auto';
-          chip.style.transform = 'translateY(-50%)';
         } else {
           chip.style.left = 'auto';
           chip.style.right = `${Math.max(10, cw - Math.max(ax + 22, cw * 0.62) - chipW)}px`;
-          chip.style.transform = 'translateY(-50%)';
         }
+        chip.style.transform = 'translateY(-50%)';
       }
     };
 
@@ -1684,7 +2035,13 @@ export function PottingBench3DStage({
 
       // Context-specific props visibility!
       trayProp.visible = id === 'tomatoes';
-      packetMesh.visible = id === 'tomatoes' || id === 'lavender' || id === 'succulents';
+      packetMesh.visible =
+        id === 'tomatoes' ||
+        id === 'lavender' ||
+        id === 'succulents' ||
+        id === 'peppers' ||
+        id === 'basil' ||
+        id === 'carrots';
       starterPotGroup.visible = id === 'tomatoes' && !isSim && s <= 2;
       clippedLeavesGroup.visible = id === 'tomatoes' && !isSim && s >= 2;
       strawPropsGroup.visible = id === 'strawberries';
@@ -1695,32 +2052,78 @@ export function PottingBench3DStage({
           ((id === 'tomatoes' && s === 5) ||
             (id === 'strawberries' && s === 5) ||
             (id === 'orchids' && s === 6) ||
-            (id === 'lavender' && s === 4))) ||
+            (id === 'lavender' && s === 4) ||
+            (id === 'peppers' && s === 4) ||
+            (id === 'basil' && s === 4))) ||
         (isSim && (simState?.watering === 'base_deep' || simState?.watering === 'daily_heavy'));
 
       const targetCanX = isPouring ? -2.06 : -2.15;
-      const targetCanY = isPouring ? 1.12 + Math.sin(elapsed * 2.2) * 0.018 : 0.0;
+      const targetCanY = isPouring ? 1.12 + Math.sin(elapsed * 2.2) * 0.022 : 0.0;
       const targetCanZ = isPouring ? 0.08 : -0.58;
-      const targetCanRotZ = isPouring ? -0.44 : 0.0;
+      const targetCanRotZ = isPouring ? -0.45 + Math.sin(elapsed * 1.6) * 0.014 : 0.0;
       canRig.position.x = THREE.MathUtils.damp(canRig.position.x, targetCanX, 4.5, dt);
       canRig.position.y = THREE.MathUtils.damp(canRig.position.y, targetCanY, 4.5, dt);
       canRig.position.z = THREE.MathUtils.damp(canRig.position.z, targetCanZ, 4.5, dt);
       canRig.rotation.z = THREE.MathUtils.damp(canRig.rotation.z, targetCanRotZ, 4.5, dt);
       pourStream.visible = isPouring;
-      pourStreamMat.opacity = isPouring ? 0.72 + Math.sin(elapsed * 14) * 0.1 : 0;
+      pourStreamMat.opacity = isPouring ? 0.68 + Math.sin(elapsed * 14) * 0.12 : 0;
+
+      // Animate falling water droplet beads along the curved pour trajectory
+      for (let i = 0; i < pourBeads.length; i++) {
+        const b = pourBeads[i];
+        b.mesh.visible = isPouring;
+        if (isPouring) {
+          const t = (b.offset + elapsed * b.speed) % 1;
+          streamCurve.getPoint(t, _dropPt);
+          b.mesh.position.set(_dropPt.x, _dropPt.y, _dropPt.z + b.spreadZ);
+          const stretch = 0.8 + t * 0.65;
+          b.mesh.scale.set(0.8, stretch, 0.8);
+        }
+      }
+
+      // Expanding concentric splash ripple rings on the wet soil surface
+      for (let i = 0; i < rippleRings.length; i++) {
+        const r = rippleRings[i];
+        r.mesh.visible = isPouring;
+        if (isPouring) {
+          r.phase = (r.phase + dt * 0.92) % 1;
+          const sc = 0.55 + r.phase * 2.4;
+          r.mesh.scale.set(sc, sc, 1);
+          r.mat.opacity = (1 - r.phase) * 0.52;
+        }
+      }
+
+      // Gentle sunlit dust mote float
+      const posAttr = moteGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < moteCount; i++) {
+        const bx = moteBase[i * 3];
+        const by = moteBase[i * 3 + 1];
+        const bz = moteBase[i * 3 + 2];
+        posAttr.setXYZ(
+          i,
+          bx + Math.sin(elapsed * 0.35 + i * 1.3) * 0.14,
+          by + Math.sin(elapsed * 0.28 + i * 0.9) * 0.1,
+          bz + Math.cos(elapsed * 0.3 + i * 1.7) * 0.12
+        );
+      }
+      posAttr.needsUpdate = true;
 
       // Switch full solid pot vs cutaway cross-section just like screenshots!
       const useFullPot =
         !isSim &&
         ((id === 'tomatoes' && (s === 4 || s === 5 || s === 6 || s === 2)) ||
-          (id === 'strawberries' && (s === 5 || s === 6)));
+          (id === 'strawberries' && (s === 5 || s === 6)) ||
+          (id === 'peppers' && (s === 4 || s === 5)) ||
+          (id === 'basil' && s >= 4));
       const useJar =
         (id === 'avocado' && (isSim ? simState?.potType === 'glass_jar' : s < 6)) ||
         (id === 'strawberries' && !isSim && s === 1);
       const useClear =
         !useJar && (simState?.potType === 'clear_slotted' || (!isSim && id === 'orchids' && s >= 4));
       const useWide =
-        !useJar && !useClear && (simState?.potType === 'wide_pot' || (!isSim && id === 'strawberries'));
+        !useJar &&
+        !useClear &&
+        (simState?.potType === 'wide_pot' || (!isSim && (id === 'strawberries' || id === 'basil')));
       const useTray =
         !useJar && !useClear && (simState?.potType === 'shallow_tray' || (!isSim && id === 'succulents'));
 
@@ -1764,7 +2167,13 @@ export function PottingBench3DStage({
       // Soil height & solid cap toggle
       let soilTargetH = 0.94;
       let soilScaleXZ = 1.0;
-      if (useJar || (!isSim && id === 'tomatoes' && s === 0) || (!isSim && id === 'strawberries' && s === 0)) {
+      if (
+        useJar ||
+        (!isSim && id === 'tomatoes' && s === 0) ||
+        (!isSim && id === 'strawberries' && s === 0) ||
+        (!isSim && id === 'peppers' && s === 0) ||
+        (!isSim && id === 'carrots' && s === 0)
+      ) {
         soilTargetH = 0.001;
       } else if (useTray) {
         soilTargetH = 0.34;
@@ -1820,8 +2229,12 @@ export function PottingBench3DStage({
       orchidGroup.visible = id === 'orchids';
       succGroup.visible = id === 'succulents';
       lavGroup.visible = id === 'lavender';
+      pepperGroup.visible = id === 'peppers' && (isSim || s >= 2);
+      basilGroup.visible = id === 'basil';
+      carrotGroup.visible = id === 'carrots' && (isSim || s >= 2);
 
-      const breeze = Math.sin(elapsed * 1.4) * 0.022;
+      const breeze =
+        Math.sin(elapsed * 1.35) * 0.02 + Math.sin(elapsed * 2.75 + 0.8) * 0.008;
 
       if (id === 'tomatoes') {
         // On Step 3, seedling sits cleanly inside the olive starter pot on the right!
@@ -1834,8 +2247,12 @@ export function PottingBench3DStage({
         tomatoGroup.position.z = THREE.MathUtils.damp(tomatoGroup.position.z, targetZ, 6, dt);
         tomatoGroup.position.y = THREE.MathUtils.damp(tomatoGroup.position.y, targetY, 5, dt);
         tomatoGroup.rotation.z = THREE.MathUtils.damp(tomatoGroup.rotation.z, isWilting ? 0.18 : breeze, 4, dt);
+        tomatoGroup.rotation.x = THREE.MathUtils.damp(tomatoGroup.rotation.x, breeze * 0.45, 4, dt);
         tLowerLeaves.visible = inStarter || (isSim && !simState?.prepDone);
-        tAdvRoots.visible = (!isSim && s === 3) || (isSim && (simState?.depthOffset ?? 0) >= 1 && !hasRot);
+        const showAdvRoots = (!isSim && s === 3) || (isSim && (simState?.depthOffset ?? 0) >= 1 && !hasRot);
+        tAdvRoots.visible = showAdvRoots;
+        const rootScaleGoal = showAdvRoots ? 1.0 + Math.sin(elapsed * 1.8) * 0.035 : 0.15;
+        tAdvRoots.scale.setScalar(THREE.MathUtils.damp(tAdvRoots.scale.x, rootScaleGoal, 3.8, dt));
         tFruits.visible = isSim && simDays >= 15 && health === 'thriving';
         tOldRoots.visible = !inStarter;
       }
@@ -1844,7 +2261,8 @@ export function PottingBench3DStage({
         sMound.visible = (!isSim && (s === 2 || s === 3)) || (isSim && Boolean(simState?.prepDone));
         const depth = isSim ? simState?.depthOffset ?? 0 : 0;
         strawGroup.position.y = THREE.MathUtils.damp(strawGroup.position.y, 0.88 - depth * 0.08, 5, dt);
-        sLeaves.rotation.z = isWilting ? 0.16 : breeze * 0.9;
+        sLeaves.rotation.z = isWilting ? 0.16 : breeze * 1.05;
+        sLeaves.rotation.x = breeze * 0.5;
         sFruits.visible = (!isSim && s >= 6) || (isSim && simDays >= 15 && health === 'thriving');
         sCrownMat.color.set(hasRot || (isSim && depth >= 2) ? '#5A3224' : '#8C5835');
       }
@@ -1890,13 +2308,52 @@ export function PottingBench3DStage({
         lavBaseDome.scale.set(1.12, THREE.MathUtils.damp(lavBaseDome.scale.y, pruned ? 0.5 : 0.68, 5, dt), 0.95);
       }
 
-      // Mist droplets only when misting succulents
-      const showMist = (!isSim && id === 'succulents' && s === 5) || (isSim && simState?.watering === 'mist');
+      if (id === 'peppers') {
+        const depth = isSim ? simState?.depthOffset ?? 0 : 0;
+        pepperGroup.position.y = THREE.MathUtils.damp(pepperGroup.position.y, 0.98 - depth * 0.08, 5, dt);
+        pepperGroup.rotation.z = THREE.MathUtils.damp(pepperGroup.rotation.z, isWilting ? 0.16 : breeze * 0.9, 4, dt);
+        pStake.visible = isSim ? simDays > 0 || health === 'thriving' : s >= 5;
+        pepperPods.visible = isSim ? simDays >= 14 && health === 'thriving' : s >= 5;
+        pCrownBud.visible = isSim ? !simState?.prepDone : s <= 3;
+      }
+
+      if (id === 'basil') {
+        const isPinched = isSim ? Boolean(simState?.prepDone) : s >= 3;
+        basilGroup.position.y = THREE.MathUtils.damp(basilGroup.position.y, 0.84, 5, dt);
+        basilGroup.rotation.z = THREE.MathUtils.damp(basilGroup.rotation.z, isWilting ? 0.14 : breeze * 1.15, 4, dt);
+        basilTipGroup.visible = !isPinched;
+        bSideBranches.visible = isPinched;
+      }
+
+      if (id === 'carrots') {
+        const isThinned = isSim ? Boolean(simState?.prepDone) : s >= 4;
+        const gScale = isSim
+          ? Math.max(0.35, Math.min(1, 0.35 + simDays / 24))
+          : s <= 2
+          ? 0.28
+          : s === 3
+          ? 0.58
+          : s === 4
+          ? 0.8
+          : 1.0;
+        carrotGroup.position.y = THREE.MathUtils.damp(carrotGroup.position.y, 1.02, 5, dt);
+        carrotEntries.forEach((c) => {
+          const isCrowded = Boolean(c.userData?.crowdedOnly);
+          c.visible = !isCrowded || !isThinned;
+          c.scale.setScalar(THREE.MathUtils.damp(c.scale.x, gScale, 4.5, dt));
+          c.rotation.z = breeze * 0.8;
+        });
+      }
+
+      // Mist droplets when misting succulents or germinating carrots
+      const showMist =
+        (!isSim && ((id === 'succulents' && s === 5) || (id === 'carrots' && s === 3))) ||
+        (isSim && simState?.watering === 'mist');
       dropsGroup.visible = showMist;
       if (showMist) {
         dropItems.forEach((d) => {
           d.phase = (d.phase + dt * 0.6) % 1;
-          d.mesh.position.set(d.x, 0.95 - d.phase * 0.42, d.z);
+          d.mesh.position.set(d.x, (id === 'carrots' ? 1.55 : 0.95) - d.phase * 0.42, d.z);
           d.mesh.scale.setScalar(0.6);
         });
       }
@@ -1998,13 +2455,38 @@ export function PottingBench3DStage({
             {stepTitle}
           </h2>
           {stepShort && (
-            <p
-              className={`mt-1.5 text-[#3F3C2F] leading-snug ${
-                fullScreen ? 'text-[12.5px] line-clamp-2 max-w-[34ch]' : 'text-[12px] line-clamp-3'
+            <button
+              type="button"
+              onClick={() => setCaptionExpanded((v) => !v)}
+              className={`pointer-events-auto mt-1.5 text-left transition-all ${
+                captionExpanded
+                  ? 'rounded-2xl border border-[#DDD4C2] bg-[#FBF8F1] px-3 py-2.5 shadow-md max-w-[36ch]'
+                  : 'max-w-[34ch] group'
               }`}
+              aria-expanded={captionExpanded}
             >
-              {stepShort}
-            </p>
+              <span
+                className={`block text-[#3F3C2F] leading-snug ${
+                  captionExpanded
+                    ? 'text-[12.5px]'
+                    : fullScreen
+                    ? 'text-[12.5px] line-clamp-2'
+                    : 'text-[12px] line-clamp-3'
+                }`}
+              >
+                {captionExpanded && stepDetail ? stepDetail : stepShort}
+              </span>
+              {stepDetail && (
+                <span className="mt-1 inline-flex items-center gap-0.5 text-[10.5px] font-bold text-[#5C5F26]">
+                  <span>{captionExpanded ? 'Show less' : 'Tap to read more'}</span>
+                  {captionExpanded ? (
+                    <ChevronUp className="w-3 h-3" />
+                  ) : (
+                    <ChevronDown className="w-3 h-3" />
+                  )}
+                </span>
+              )}
+            </button>
           )}
         </div>
       )}
@@ -2038,22 +2520,69 @@ export function PottingBench3DStage({
         </svg>
       )}
 
-      {/* Crisp Cream Pill Hotspot Callouts with Icons */}
+      {/* Interactive Expandable Cream Pill Hotspot Callouts (click to reveal full text!) */}
       {showLabels && !sim && hotspots.length > 0 && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          {hotspots.slice(0, 4).map((hs, idx) => (
-            <div
-              key={`chip-${idx}`}
-              ref={(el) => {
-                chipRefs.current[idx] = el;
-              }}
-              style={{ opacity: 0, backgroundColor: '#FBF8F1' }}
-              className="absolute inline-flex items-center gap-1.5 max-w-[185px] px-3 py-1.5 rounded-full border border-[#E6DFCE] shadow-md text-[11px] font-bold text-[#353726] leading-tight whitespace-nowrap transition-opacity duration-200"
-            >
-              {getHotspotIcon(hs.label, hs.tone)}
-              <span className="truncate">{hs.label}</span>
-            </div>
-          ))}
+          {hotspots.slice(0, 4).map((hs, idx) => {
+            const isExpanded = expandedHotspotIdx === idx;
+            const bodyText = hs.detail ?? stepDetail ?? hs.label;
+            const toneLabel =
+              hs.tone === 'warn' ? 'Watch out' : hs.tone === 'good' ? 'Key tip' : 'Why it matters';
+            const toneDot =
+              hs.tone === 'warn'
+                ? 'bg-[#C96D2E]'
+                : hs.tone === 'good'
+                ? 'bg-[#4F6D2F]'
+                : 'bg-[#5C5F26]';
+
+            return (
+              <button
+                key={`chip-${idx}`}
+                type="button"
+                ref={(el) => {
+                  chipRefs.current[idx] = el;
+                }}
+                aria-expanded={isExpanded}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setExpandedHotspotIdx((cur) => (cur === idx ? null : idx));
+                }}
+                style={{ opacity: 0, backgroundColor: '#FBF8F1' }}
+                className={`pointer-events-auto absolute text-left border shadow-md transition-all duration-200 ${
+                  isExpanded
+                    ? 'rounded-2xl border-[#5C5F26] px-3 py-2.5 shadow-xl'
+                    : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border-[#E6DFCE] hover:border-[#C7BC9F] whitespace-nowrap'
+                }`}
+              >
+                {isExpanded ? (
+                  <div className="space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[#2F3218] leading-snug">
+                        {getHotspotIcon(hs.label, hs.tone)}
+                        <span>{hs.label}</span>
+                      </span>
+                      <ChevronUp className="w-3.5 h-3.5 text-[#5C5F26] shrink-0 mt-0.5" />
+                    </div>
+                    <p className="text-[11px] text-[#4A473A] leading-relaxed font-normal">
+                      {bodyText}
+                    </p>
+                    <p className="inline-flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-[#625D52]">
+                      <span className={`w-1.5 h-1.5 rounded-full ${toneDot}`} />
+                      <span>{toneLabel}</span>
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {getHotspotIcon(hs.label, hs.tone)}
+                    <span className="text-[11px] font-bold text-[#353726] leading-tight truncate">
+                      {hs.label}
+                    </span>
+                    <ChevronDown className="w-3 h-3 text-[#6E695B] shrink-0" />
+                  </>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
 
