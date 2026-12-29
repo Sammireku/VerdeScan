@@ -15,9 +15,18 @@ import {
   Sparkles,
   RefreshCw,
   Cpu,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  X,
+  AlertCircle,
 } from 'lucide-react';
 import { getGardenPlants } from '../../lib/garden';
 import { askAiBotanist, type WeatherContext } from '../../lib/botanist-agent';
+import { useLocale } from '../../lib/i18n';
+import { useVoiceDictation, useTextToSpeech } from '../../lib/speech';
+import { triggerHaptic } from '../../lib/haptics';
 import type { Plant } from '@verdescan/shared';
 
 export interface AiBotanistViewProps {
@@ -36,8 +45,20 @@ interface ChatMessage {
 }
 
 const STORAGE_CHAT_KEY = 'verdescan_botanist_chat_history';
+const STORAGE_VOICE_AUTOSEND_KEY = 'verdescan_botanist_voice_autosend';
+const STORAGE_VOICE_AUTOREAD_KEY = 'verdescan_botanist_voice_autoread';
+const VOICE_SILENCE_TIMEOUT_MS = 2600;
+
+function combineDraftAndSpeech(prefix: string, spoken: string): string {
+  const cleanPrefix = prefix.trim();
+  const cleanSpoken = spoken.trim();
+  if (!cleanPrefix) return cleanSpoken;
+  if (!cleanSpoken) return cleanPrefix;
+  return `${cleanPrefix} ${cleanSpoken}`;
+}
 
 export function AiBotanistView({ onOpenHistory, onOpenScan, initialQuery }: AiBotanistViewProps) {
+  const { locale } = useLocale();
   const [isInChat, setIsInChat] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState(initialQuery || '');
@@ -45,8 +66,93 @@ export function AiBotanistView({ onOpenHistory, onOpenScan, initialQuery }: AiBo
   const [userPlants, setUserPlants] = useState<Plant[]>([]);
   const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
   const [weatherContext, setWeatherContext] = useState<WeatherContext | undefined>(undefined);
+  const [voiceAutoSend, setVoiceAutoSend] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_VOICE_AUTOSEND_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [voiceAutoRead, setVoiceAutoRead] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_VOICE_AUTOREAD_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [voiceUnsupportedTip, setVoiceUnsupportedTip] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const draftPrefixRef = useRef('');
+  const handleSendRef = useRef<(customText?: string, viaVoice?: boolean) => Promise<void>>(
+    async () => {}
+  );
+
+  const { speak, stop: stopSpeaking, isSpeaking, isSupported: isTtsSupported } = useTextToSpeech();
+
+  useEffect(() => {
+    if (!isSpeaking) {
+      setSpeakingMsgId(null);
+    }
+  }, [isSpeaking]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_VOICE_AUTOSEND_KEY, String(voiceAutoSend));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [voiceAutoSend]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_VOICE_AUTOREAD_KEY, String(voiceAutoRead));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [voiceAutoRead]);
+
+  const handleVoiceTranscript = useCallback((spoken: string) => {
+    setInputText(combineDraftAndSpeech(draftPrefixRef.current, spoken));
+  }, []);
+
+  const handleVoiceSessionEnd = useCallback(
+    (captured: string, reason: 'stopped' | 'aborted' | 'auto') => {
+      if (reason === 'aborted') {
+        setInputText(draftPrefixRef.current);
+        return;
+      }
+      const combined = combineDraftAndSpeech(draftPrefixRef.current, captured);
+      setInputText(combined);
+      if (voiceAutoSend && reason === 'auto' && captured.trim().length > 0) {
+        triggerHaptic('success');
+        void handleSendRef.current(combined, true);
+      }
+    },
+    [voiceAutoSend]
+  );
+
+  const {
+    isListening,
+    interimTranscript,
+    isSupported: isVoiceSupported,
+    error: voiceError,
+    speechLocale,
+    startListening,
+    stopListening,
+    abortListening,
+    clearError: clearVoiceError,
+  } = useVoiceDictation({
+    lang: locale,
+    continuous: true,
+    interimResults: true,
+    silenceTimeoutMs: voiceAutoSend ? VOICE_SILENCE_TIMEOUT_MS : 0,
+    onTranscript: handleVoiceTranscript,
+    onSessionEnd: handleVoiceSessionEnd,
+  });
 
   // If initialQuery is provided, switch to chat mode immediately
   useEffect(() => {
@@ -155,60 +261,146 @@ export function AiBotanistView({ onOpenHistory, onOpenScan, initialQuery }: AiBo
     }));
   };
 
-  const handleSend = async (customText?: string) => {
-    const textToSend = (customText ?? inputText).trim();
-    if (!textToSend) return;
+  const handleSend = useCallback(
+    async (customText?: string, viaVoice = false) => {
+      const textToSend = (customText ?? inputText).trim();
+      if (!textToSend) return;
 
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
-      sender: 'user',
-      text: textToSend,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
+      // Clear any active voice session before sending
+      if (isListening) {
+        abortListening();
+      }
 
-    setMessages((prev) => [...prev, userMsg]);
-    if (!customText) setInputText('');
-    setIsInChat(true);
-    setIsTyping(true);
-
-    try {
-      // Call Gemini Botanist agent with multi-tier fallbacks
-      const botResponse = await askAiBotanist(textToSend, userPlants, weatherContext);
-
-      const botMsg: ChatMessage = {
-        id: `bot-${Date.now()}`,
-        sender: 'bot',
-        thought: botResponse.thought,
-        text: botResponse.text,
+      const userMsg: ChatMessage = {
+        id: `user-${Date.now()}`,
+        sender: 'user',
+        text: textToSend,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        source: botResponse.source,
       };
 
-      setMessages((prev) => [...prev, botMsg]);
-      setExpandedThoughts((prev) => ({ ...prev, [botMsg.id]: true }));
-    } catch {
-      // Tier 3 Emergency local response
-      const fallbackMsg: ChatMessage = {
-        id: `bot-${Date.now()}`,
-        sender: 'bot',
-        thought: 'Offline botanical guidelines activated',
-        text: 'Ensure morning irrigation at root depth and check drainage holes. Would you like to run a leaf scan to confirm symptoms?',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        source: 'offline_heuristics',
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
-      setExpandedThoughts((prev) => ({ ...prev, [fallbackMsg.id]: true }));
-    } finally {
-      setIsTyping(false);
+      setMessages((prev) => [...prev, userMsg]);
+      setInputText('');
+      draftPrefixRef.current = '';
+      setIsInChat(true);
+      setIsTyping(true);
+
+      try {
+        // Call Gemini Botanist agent with multi-tier fallbacks
+        const botResponse = await askAiBotanist(textToSend, userPlants, weatherContext);
+
+        const botMsg: ChatMessage = {
+          id: `bot-${Date.now()}`,
+          sender: 'bot',
+          thought: botResponse.thought,
+          text: botResponse.text,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          source: botResponse.source,
+        };
+
+        setMessages((prev) => [...prev, botMsg]);
+        setExpandedThoughts((prev) => ({ ...prev, [botMsg.id]: true }));
+
+        if (viaVoice && voiceAutoRead && isTtsSupported) {
+          setSpeakingMsgId(botMsg.id);
+          speak(botMsg.text, speechLocale);
+        }
+      } catch {
+        // Tier 3 Emergency local response
+        const fallbackMsg: ChatMessage = {
+          id: `bot-${Date.now()}`,
+          sender: 'bot',
+          thought: 'Offline botanical guidelines activated',
+          text: 'Ensure morning irrigation at root depth and check drainage holes. Would you like to run a leaf scan to confirm symptoms?',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          source: 'offline_heuristics',
+        };
+        setMessages((prev) => [...prev, fallbackMsg]);
+        setExpandedThoughts((prev) => ({ ...prev, [fallbackMsg.id]: true }));
+
+        if (viaVoice && voiceAutoRead && isTtsSupported) {
+          setSpeakingMsgId(fallbackMsg.id);
+          speak(fallbackMsg.text, speechLocale);
+        }
+      } finally {
+        setIsTyping(false);
+      }
+    },
+    [
+      abortListening,
+      inputText,
+      isListening,
+      isTtsSupported,
+      speak,
+      speechLocale,
+      userPlants,
+      voiceAutoRead,
+      weatherContext,
+    ]
+  );
+
+  handleSendRef.current = handleSend;
+
+  const handleToggleMic = () => {
+    if (!isVoiceSupported) {
+      triggerHaptic('warning');
+      setVoiceUnsupportedTip(true);
+      return;
+    }
+
+    clearVoiceError();
+    setVoiceUnsupportedTip(false);
+
+    if (isListening) {
+      triggerHaptic('tap');
+      stopListening();
+      return;
+    }
+
+    // Stop any spoken reply so the mic does not pick up the speaker output
+    if (isSpeaking) {
+      stopSpeaking();
+    }
+
+    draftPrefixRef.current = inputText.trim();
+    triggerHaptic('tap');
+    startListening();
+  };
+
+  const handleCancelVoice = () => {
+    triggerHaptic('tap');
+    abortListening();
+    setInputText(draftPrefixRef.current);
+  };
+
+  const handleSendFromVoice = () => {
+    const currentText = inputText.trim();
+    abortListening();
+    if (currentText) {
+      triggerHaptic('success');
+      void handleSend(currentText, true);
+    }
+  };
+
+  const handleToggleSpeakMessage = (msg: ChatMessage) => {
+    if (!isTtsSupported) return;
+    triggerHaptic('tap');
+    if (speakingMsgId === msg.id && isSpeaking) {
+      stopSpeaking();
+      setSpeakingMsgId(null);
+    } else {
+      setSpeakingMsgId(msg.id);
+      speak(msg.text, speechLocale);
     }
   };
 
   const startQuestion = (q: string) => {
     setIsInChat(true);
-    handleSend(q);
+    void handleSend(q);
   };
 
   const handleResetChat = () => {
+    if (isListening) abortListening();
+    if (isSpeaking) stopSpeaking();
     setMessages([]);
     localStorage.removeItem(STORAGE_CHAT_KEY);
     setIsInChat(false);
@@ -242,13 +434,35 @@ export function AiBotanistView({ onOpenHistory, onOpenScan, initialQuery }: AiBo
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          {isTtsSupported && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                if (isSpeaking && voiceAutoRead) stopSpeaking();
+                setVoiceAutoRead((prev) => !prev);
+              }}
+              aria-pressed={voiceAutoRead}
+              aria-label={voiceAutoRead ? 'Mute automatic voice replies' : 'Enable automatic voice replies'}
+              title={voiceAutoRead ? 'Auto-read voice replies on' : 'Auto-read voice replies off'}
+              className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-2xs transition-colors touch-target ${
+                voiceAutoRead
+                  ? 'bg-[#D8F3DC] border-[#78C441]/60 text-[#1A3B29]'
+                  : 'bg-white border-[#E6EBE4] text-[#5E6D65] hover:text-[#19201D]'
+              }`}
+            >
+              {voiceAutoRead ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+          )}
+
           {isInChat && (
             <button
               type="button"
               onClick={handleResetChat}
               className="w-9 h-9 rounded-full bg-white border border-[#E6EBE4] text-[#5E6D65] hover:text-[#BC4749] flex items-center justify-center shadow-2xs touch-target"
               title="Reset Chat"
+              aria-label="Reset Chat"
             >
               <RefreshCw className="w-4 h-4" />
             </button>
@@ -416,11 +630,39 @@ export function AiBotanistView({ onOpenHistory, onOpenScan, initialQuery }: AiBo
                     >
                       <p className="whitespace-pre-line">{msg.text}</p>
                       <div
-                        className={`text-[9px] mt-1 text-right ${
-                          isBot ? 'text-[#8C9B90]' : 'text-slate-400'
+                        className={`flex items-center gap-2 mt-1.5 ${
+                          isBot ? 'justify-between text-[#8C9B90]' : 'justify-end text-slate-400'
                         }`}
                       >
-                        {msg.timestamp}
+                        {isBot && isTtsSupported && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSpeakMessage(msg)}
+                            aria-label={
+                              speakingMsgId === msg.id && isSpeaking
+                                ? 'Stop reading reply'
+                                : 'Read reply aloud'
+                            }
+                            className={`!min-h-[28px] px-2 py-0.5 rounded-full inline-flex items-center gap-1 text-[10px] font-semibold transition-colors ${
+                              speakingMsgId === msg.id && isSpeaking
+                                ? 'bg-[#D8F3DC] text-[#1A3B29]'
+                                : 'hover:bg-[#F0F4EE] text-[#5E6D65]'
+                            }`}
+                          >
+                            {speakingMsgId === msg.id && isSpeaking ? (
+                              <>
+                                <VolumeX className="w-3 h-3" />
+                                <span>Stop</span>
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3 h-3" />
+                                <span>Listen</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                        <span className="text-[9px]">{msg.timestamp}</span>
                       </div>
                     </div>
                   </div>
@@ -465,13 +707,122 @@ export function AiBotanistView({ onOpenHistory, onOpenScan, initialQuery }: AiBo
       )}
 
       {/* 3. FIXED BOTTOM INPUT TEXTBOX: Stays permanently at bottom of view */}
-      <div className="sticky bottom-0 z-30 bg-[#F6F8F5] pt-2 pb-2 border-t border-[#E6EBE4]/80 shrink-0">
-        <div className="bg-white rounded-2xl border border-[#E6EBE4] p-1.5 flex items-center gap-2 shadow-sm">
+      <div className="sticky bottom-0 z-30 bg-[#F6F8F5] pt-2 pb-2 border-t border-[#E6EBE4]/80 shrink-0 space-y-2">
+        {/* Voice error or unsupported notice */}
+        {(voiceError || voiceUnsupportedTip) && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-2 px-3 py-2 rounded-2xl bg-[#FEF3E7] border border-[#F5C591] text-[#7A3B12] text-xs"
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#C96D2E]" />
+              <p className="leading-snug font-medium">
+                {voiceError ??
+                  'Voice dictation is unavailable in this browser. Try Chrome, Edge, or Safari over HTTPS, or type your question.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearVoiceError();
+                setVoiceUnsupportedTip(false);
+              }}
+              aria-label="Dismiss voice notice"
+              className="!min-h-[28px] w-7 h-7 rounded-full hover:bg-[#F7DFC3] flex items-center justify-center shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Active live listening strip for hands-free field use */}
+        {isListening && (
+          <div
+            aria-live="polite"
+            className="rounded-2xl bg-[#1A3B29] text-white px-3 py-2.5 shadow-md flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {/* Animated 4-bar waveform */}
+              <div className="flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
+                {[0, 140, 260, 80].map((delayMs, idx) => (
+                  <span
+                    key={idx}
+                    style={{ animationDelay: `${delayMs}ms` }}
+                    className="w-1 h-4 rounded-full bg-[#78C441] vs-voice-bar"
+                  />
+                ))}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-extrabold tracking-wide text-[#A7F3D0]">
+                    Listening
+                  </span>
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-white/15 text-white/90">
+                    {speechLocale.split('-')[0]}
+                  </span>
+                </div>
+                <p className="text-[11px] text-white/80 truncate leading-tight">
+                  {interimTranscript || 'Speak your crop question clearly...'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setVoiceAutoSend((prev) => !prev);
+                }}
+                aria-pressed={voiceAutoSend}
+                className={`!min-h-[30px] px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors whitespace-nowrap ${
+                  voiceAutoSend
+                    ? 'bg-[#78C441] text-[#143021]'
+                    : 'bg-white/15 text-white/85 hover:bg-white/25'
+                }`}
+                title="Automatically send when you pause speaking"
+              >
+                {voiceAutoSend ? 'Auto-send' : 'Manual'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCancelVoice}
+                aria-label="Cancel voice recording"
+                title="Cancel"
+                className="!min-h-[32px] w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+
+              {inputText.trim() && (
+                <button
+                  type="button"
+                  onClick={handleSendFromVoice}
+                  aria-label="Stop and send spoken message"
+                  title="Send now"
+                  className="!min-h-[32px] w-8 h-8 rounded-full bg-[#78C441] hover:bg-[#6BB536] text-[#143021] flex items-center justify-center"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div
+          className={`bg-white rounded-2xl border p-1.5 flex items-center gap-1.5 shadow-sm transition-colors ${
+            isListening
+              ? 'border-[#78C441] ring-2 ring-[#78C441]/25'
+              : 'border-[#E6EBE4]'
+          }`}
+        >
           <button
             type="button"
             onClick={onOpenScan}
-            className="w-9 h-9 rounded-xl bg-[#F6F8F5] hover:bg-stone-100 text-[#5E6D65] flex items-center justify-center touch-target"
+            className="w-10 h-10 rounded-xl bg-[#F6F8F5] hover:bg-stone-100 text-[#5E6D65] flex items-center justify-center touch-target shrink-0"
             title="Scan crop with camera"
+            aria-label="Scan crop with camera"
           >
             <Camera className="w-4 h-4" />
           </button>
@@ -481,17 +832,55 @@ export function AiBotanistView({ onOpenHistory, onOpenScan, initialQuery }: AiBo
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSend();
+              if (e.key === 'Enter') void handleSend();
             }}
-            placeholder="Ask AI Botanist about your crops..."
-            className="flex-1 text-xs sm:text-sm font-medium bg-transparent focus:outline-none px-2"
+            placeholder={
+              isListening
+                ? 'Listening for your question...'
+                : 'Ask or tap mic to speak...'
+            }
+            aria-label="Message AI Botanist"
+            className="flex-1 min-w-0 text-xs sm:text-sm font-medium bg-transparent rounded-xl focus:outline-none px-2 py-2"
           />
 
           <button
             type="button"
-            onClick={() => handleSend()}
+            onClick={handleToggleMic}
+            aria-pressed={isListening}
+            aria-label={
+              isListening
+                ? 'Stop voice input'
+                : isVoiceSupported
+                  ? 'Start voice input'
+                  : 'Voice input unavailable'
+            }
+            title={
+              isListening
+                ? 'Stop listening'
+                : isVoiceSupported
+                  ? `Speak question (${speechLocale})`
+                  : 'Voice input unavailable'
+            }
+            className={`w-10 h-10 rounded-full flex items-center justify-center shadow-xs transition-all active:scale-95 touch-target shrink-0 ${
+              isListening
+                ? 'bg-[#C94A38] hover:bg-[#B23E2D] text-white ring-4 ring-[#C94A38]/20'
+                : isVoiceSupported
+                  ? 'bg-[#E6F4EC] hover:bg-[#D4ECDF] text-[#1A3B29]'
+                  : 'bg-stone-100 text-stone-400'
+            }`}
+          >
+            {isListening ? (
+              <MicOff className="w-4 h-4" />
+            ) : (
+              <Mic className="w-4 h-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleSend()}
             disabled={!inputText.trim()}
-            className="w-9 h-9 rounded-full bg-[#78C441] hover:bg-[#6BB536] disabled:bg-stone-200 text-white flex items-center justify-center shadow-xs transition-all active:scale-95 touch-target"
+            className="w-10 h-10 rounded-full bg-[#78C441] hover:bg-[#6BB536] disabled:bg-stone-200 text-white flex items-center justify-center shadow-xs transition-all active:scale-95 touch-target shrink-0"
             title="Send message"
             aria-label="Send message"
           >

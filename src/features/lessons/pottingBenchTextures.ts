@@ -503,3 +503,372 @@ export function createLinenMatTexture(maxAniso = 4): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+export function createStudioWallTexture(maxAniso = 4): THREE.CanvasTexture {
+  const rand = seededRand(907);
+  const w = 1024;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Warm sunlit cream plaster wall base matching pb1-pb9
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#F3EDE1');
+    bg.addColorStop(0.55, '#EFE8DA');
+    bg.addColorStop(1, '#E5DCCB');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle soft diagonal window-pane sunlight beams across the plaster
+    ctx.save();
+    ctx.translate(w * 0.12, -h * 0.15);
+    ctx.rotate(0.42);
+    const beamColor = ctx.createLinearGradient(0, 0, 260, 0);
+    beamColor.addColorStop(0, 'rgba(255, 252, 244, 0)');
+    beamColor.addColorStop(0.25, 'rgba(255, 251, 240, 0.36)');
+    beamColor.addColorStop(0.75, 'rgba(255, 251, 240, 0.3)');
+    beamColor.addColorStop(1, 'rgba(255, 252, 244, 0)');
+    ctx.fillStyle = beamColor;
+    ctx.fillRect(0, 0, 260, h * 1.6);
+    ctx.fillRect(320, 0, 220, h * 1.6);
+
+    // Gentle soft window mullion shadows
+    ctx.fillStyle = 'rgba(176, 162, 138, 0.13)';
+    ctx.fillRect(-160, 0, 150, h * 1.6);
+    ctx.fillRect(265, 0, 50, h * 1.6);
+    ctx.fillRect(545, 0, 180, h * 1.6);
+    ctx.fillRect(-200, h * 0.62, 1100, 34);
+    ctx.restore();
+
+    // Very soft upper vignette so the warm studio feels cozy & photographic
+    const topShade = ctx.createLinearGradient(0, 0, 0, h);
+    topShade.addColorStop(0, 'rgba(182, 168, 144, 0.08)');
+    topShade.addColorStop(0.65, 'rgba(255, 255, 255, 0)');
+    topShade.addColorStop(1, 'rgba(165, 148, 122, 0.14)');
+    ctx.fillStyle = topShade;
+    ctx.fillRect(0, 0, w, h);
+
+    // Fine plaster micro-grain for tactile realism
+    for (let i = 0; i < 1600; i++) {
+      const gx = rand() * w;
+      const gy = rand() * h;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255, 252, 245, 0.14)' : 'rgba(168, 154, 132, 0.08)';
+      ctx.fillRect(gx, gy, 1.5, 1.5);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export type LeafTextureKind = 'tomato' | 'broad' | 'sage' | 'carrot' | 'orchid';
+
+/**
+ * Generates high-detail veined botanical leaf albedo, bump, and silhouette alpha maps
+ * so 3D leaves show crisp midribs, branching lateral veins, sunlit color gradients,
+ * and serrated tomato margins instead of flat solid plastic slabs.
+ */
+export function createBotanicalLeafTextures(
+  kind: LeafTextureKind = 'tomato',
+  maxAniso = 4
+): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  alphaMap: THREE.CanvasTexture;
+} {
+  const seed = kind === 'tomato' ? 1103 : kind === 'broad' ? 2207 : kind === 'orchid' ? 3313 : 4409;
+  const rand = seededRand(seed);
+  const w = 256;
+  const h = 512;
+
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = w;
+  cCanvas.height = h;
+  const cCtx = cCanvas.getContext('2d');
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = w;
+  bCanvas.height = h;
+  const bCtx = bCanvas.getContext('2d');
+
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = w;
+  aCanvas.height = h;
+  const aCtx = aCanvas.getContext('2d');
+
+  if (cCtx && bCtx && aCtx) {
+    // Palette tailored per species
+    const palette =
+      kind === 'tomato'
+        ? { base: '#4C8A2F', mid: '#5EA33A', tip: '#76B948', vein: '#9AD064', edge: '#3B6F23' }
+        : kind === 'orchid'
+        ? { base: '#2F6431', mid: '#3D7A3C', tip: '#529147', vein: '#79B15E', edge: '#244F26' }
+        : kind === 'sage'
+        ? { base: '#5F937F', mid: '#72A690', tip: '#8AC0A8', vein: '#AED8C4', edge: '#4C7A68' }
+        : kind === 'carrot'
+        ? { base: '#3F8630', mid: '#52A13A', tip: '#72BD4B', vein: '#95D665', edge: '#326A25' }
+        : { base: '#3D8430', mid: '#519E3D', tip: '#6CB84E', vein: '#93D46B', edge: '#2E6923' };
+
+    // Base fill
+    const grad = cCtx.createLinearGradient(0, h, 0, 0);
+    grad.addColorStop(0, palette.base);
+    grad.addColorStop(0.55, palette.mid);
+    grad.addColorStop(1, palette.tip);
+    cCtx.fillStyle = grad;
+    cCtx.fillRect(0, 0, w, h);
+
+    // Subtle radial chlorosis/darkening toward leaf edge for organic 3D volume
+    const edgeShade = cCtx.createRadialGradient(w / 2, h * 0.52, w * 0.14, w / 2, h * 0.52, w * 0.54);
+    edgeShade.addColorStop(0, 'rgba(195, 238, 120, 0.14)');
+    edgeShade.addColorStop(0.7, 'rgba(60, 110, 35, 0.04)');
+    edgeShade.addColorStop(1, 'rgba(28, 56, 16, 0.28)');
+    cCtx.fillStyle = edgeShade;
+    cCtx.fillRect(0, 0, w, h);
+
+    // Organic cellular chlorophyll speckles
+    for (let i = 0; i < 650; i++) {
+      const px = rand() * w;
+      const py = rand() * h;
+      const pr = 1.5 + rand() * 5.0;
+      cCtx.fillStyle =
+        rand() > 0.52 ? 'rgba(182, 228, 112, 0.08)' : 'rgba(26, 62, 18, 0.09)';
+      cCtx.beginPath();
+      cCtx.arc(px, py, pr, 0, Math.PI * 2);
+      cCtx.fill();
+    }
+
+    // Neutral bump canvas
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, w, h);
+
+    // Draw raised central midrib
+    cCtx.strokeStyle = palette.vein;
+    cCtx.lineCap = 'round';
+    cCtx.beginPath();
+    cCtx.moveTo(w / 2, h - 4);
+    cCtx.lineTo(w / 2, 14);
+    cCtx.lineWidth = 7;
+    cCtx.stroke();
+
+    bCtx.strokeStyle = '#DCDCDC';
+    bCtx.lineCap = 'round';
+    bCtx.beginPath();
+    bCtx.moveTo(w / 2, h - 4);
+    bCtx.lineTo(w / 2, 14);
+    bCtx.lineWidth = 8;
+    bCtx.stroke();
+
+    // Branching pinnate lateral veins with recessed inter-veinal pillows
+    const pairs = kind === 'orchid' ? 5 : kind === 'tomato' ? 8 : 7;
+    for (let i = 0; i < pairs; i++) {
+      const t = 0.14 + (i / (pairs - 0.5)) * 0.72;
+      const sy = h * (1 - t);
+      const span = Math.sin(Math.pow(t, 0.8) * Math.PI) * (w * 0.44);
+      const sweepY = -h * (0.055 + (1 - t) * 0.045);
+
+      for (const dir of [-1, 1]) {
+        // Subtle darker trough beside each vein
+        cCtx.strokeStyle = 'rgba(24, 58, 18, 0.18)';
+        cCtx.lineWidth = 6.5 - t * 2.5;
+        cCtx.beginPath();
+        cCtx.moveTo(w / 2, sy + 2);
+        cCtx.quadraticCurveTo(w / 2 + dir * span * 0.55, sy + sweepY * 0.35 + 4, w / 2 + dir * span * 0.94, sy + sweepY + 3);
+        cCtx.stroke();
+
+        // Crisp highlighted vein
+        cCtx.strokeStyle = palette.vein;
+        cCtx.globalAlpha = 0.72;
+        cCtx.lineWidth = 3.2 - t * 1.4;
+        cCtx.beginPath();
+        cCtx.moveTo(w / 2, sy);
+        cCtx.quadraticCurveTo(w / 2 + dir * span * 0.52, sy + sweepY * 0.32, w / 2 + dir * span * 0.92, sy + sweepY);
+        cCtx.stroke();
+        cCtx.globalAlpha = 1;
+
+        // Bump raised vein
+        bCtx.strokeStyle = '#C8C8C8';
+        bCtx.lineWidth = 3.8 - t * 1.4;
+        bCtx.beginPath();
+        bCtx.moveTo(w / 2, sy);
+        bCtx.quadraticCurveTo(w / 2 + dir * span * 0.52, sy + sweepY * 0.32, w / 2 + dir * span * 0.92, sy + sweepY);
+        bCtx.stroke();
+
+        // Tiny tertiary vein forks on larger lower veins
+        if (i < pairs - 2) {
+          cCtx.strokeStyle = palette.vein;
+          cCtx.globalAlpha = 0.38;
+          cCtx.lineWidth = 1.3;
+          cCtx.beginPath();
+          const mx = w / 2 + dir * span * 0.48;
+          const my = sy + sweepY * 0.38;
+          cCtx.moveTo(mx, my);
+          cCtx.lineTo(mx + dir * span * 0.24, my - 22);
+          cCtx.stroke();
+          cCtx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // Crisp silhouette alpha cutout (serrated teeth for tomato leaves!)
+    aCtx.fillStyle = '#000000';
+    aCtx.fillRect(0, 0, w, h);
+    aCtx.fillStyle = '#FFFFFF';
+    aCtx.beginPath();
+    const steps = 72;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps; // 0 = base, 1 = tip
+      const py = h * (1 - t * 0.985) - 2;
+      let halfW = Math.sin(Math.pow(t, 0.72) * Math.PI) * (w * 0.46);
+      if (kind === 'tomato') {
+        const tooth = t > 0.08 && t < 0.92 ? 0.86 + 0.16 * Math.abs(Math.sin(t * Math.PI * 7.5)) : 1.0;
+        halfW *= tooth;
+      } else if (kind === 'broad') {
+        halfW = Math.sin(Math.pow(t, 0.62) * Math.PI) * (w * 0.47);
+      } else if (kind === 'carrot') {
+        const lobe = t > 0.06 && t < 0.95 ? 0.62 + 0.42 * Math.abs(Math.sin(t * Math.PI * 9)) : 1.0;
+        halfW *= lobe * 0.85;
+      }
+      const px = w / 2 + halfW;
+      if (i === 0) aCtx.moveTo(w / 2, h - 2);
+      aCtx.lineTo(px, py);
+    }
+    for (let i = steps; i >= 0; i--) {
+      const t = i / steps;
+      const py = h * (1 - t * 0.985) - 2;
+      let halfW = Math.sin(Math.pow(t, 0.72) * Math.PI) * (w * 0.46);
+      if (kind === 'tomato') {
+        const tooth = t > 0.08 && t < 0.92 ? 0.86 + 0.16 * Math.abs(Math.sin(t * Math.PI * 7.5)) : 1.0;
+        halfW *= tooth;
+      } else if (kind === 'broad') {
+        halfW = Math.sin(Math.pow(t, 0.62) * Math.PI) * (w * 0.47);
+      } else if (kind === 'carrot') {
+        const lobe = t > 0.06 && t < 0.95 ? 0.62 + 0.42 * Math.abs(Math.sin(t * Math.PI * 9)) : 1.0;
+        halfW *= lobe * 0.85;
+      }
+      const px = w / 2 - halfW;
+      aCtx.lineTo(px, py);
+    }
+    aCtx.closePath();
+    aCtx.fill();
+  }
+
+  const map = new THREE.CanvasTexture(cCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = maxAniso;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.anisotropy = maxAniso;
+  bumpMap.needsUpdate = true;
+
+  const alphaMap = new THREE.CanvasTexture(aCanvas);
+  alphaMap.anisotropy = maxAniso;
+  alphaMap.needsUpdate = true;
+
+  return { map, bumpMap, alphaMap };
+}
+
+/**
+ * Distinct warm tan/amber-brown compacted nursery peat rootball texture with woven fibrous
+ * hair-roots so the transplanted plant's original soil plug clearly stands out against
+ * the dark fresh potting mix surrounding it in "Plant it deep".
+ */
+export function createNurseryRootballTextures(maxAniso = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const rand = seededRand(6151);
+  const size = 256;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = size;
+  cCanvas.height = size;
+  const cCtx = cCanvas.getContext('2d');
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = size;
+  bCanvas.height = size;
+  const bCtx = bCanvas.getContext('2d');
+
+  if (cCtx && bCtx) {
+    // Warmer compacted coir/peat tone clearly lighter & redder than dark fresh potting mix
+    cCtx.fillStyle = '#856043';
+    cCtx.fillRect(0, 0, size, size);
+
+    bCtx.fillStyle = '#7A7A7A';
+    bCtx.fillRect(0, 0, size, size);
+
+    // Compacted peat fiber clumps
+    for (let i = 0; i < 1200; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 1.0 + rand() * 3.0;
+      const pick = rand();
+      cCtx.fillStyle =
+        pick > 0.78
+          ? '#A47E5B'
+          : pick > 0.45
+          ? '#724E34'
+          : pick > 0.2
+          ? '#5B3D28'
+          : '#B89470';
+      cCtx.beginPath();
+      cCtx.arc(x, y, r, 0, Math.PI * 2);
+      cCtx.fill();
+
+      const bv = Math.floor(65 + pick * 130);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.beginPath();
+      bCtx.arc(x, y, r, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+
+    // Fine tangled amber-cream nursery root hairs encircling the starter plug
+    cCtx.lineCap = 'round';
+    bCtx.lineCap = 'round';
+    for (let i = 0; i < 65; i++) {
+      const sx = rand() * size;
+      const sy = rand() * size;
+      const len = 24 + rand() * 58;
+      const ang = (rand() - 0.5) * 1.4;
+      const ex = sx + Math.cos(ang) * len;
+      const ey = sy + Math.sin(ang) * len * 0.7;
+      const mx = (sx + ex) * 0.5 + (rand() - 0.5) * 18;
+      const my = (sy + ey) * 0.5 + (rand() - 0.5) * 18;
+
+      cCtx.strokeStyle = rand() > 0.4 ? 'rgba(218, 186, 140, 0.65)' : 'rgba(196, 158, 110, 0.58)';
+      cCtx.lineWidth = 1.0 + rand() * 1.6;
+      cCtx.beginPath();
+      cCtx.moveTo(sx, sy);
+      cCtx.quadraticCurveTo(mx, my, ex, ey);
+      cCtx.stroke();
+
+      bCtx.strokeStyle = '#C9C9C9';
+      bCtx.lineWidth = 1.5;
+      bCtx.beginPath();
+      bCtx.moveTo(sx, sy);
+      bCtx.quadraticCurveTo(mx, my, ex, ey);
+      bCtx.stroke();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAniso;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = maxAniso;
+  bumpMap.needsUpdate = true;
+
+  return { map, bumpMap };
+}
+
+

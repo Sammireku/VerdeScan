@@ -565,3 +565,75 @@ export function createFogParticleTexture(): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+export function createHaySpiralTexture(maxAniso = 4): THREE.CanvasTexture {
+  const rand = seededRandom(9241);
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#D9A73A';
+    ctx.fillRect(0, 0, size, size);
+    const cx = size / 2;
+    const cy = size / 2;
+    for (let r = 8; r < size * 0.48; r += 8) {
+      ctx.strokeStyle = rand() > 0.4 ? '#F2CE66' : '#A9771E';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 420; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = rand() * size * 0.47;
+      const len = 6 + rand() * 14;
+      ctx.strokeStyle = rand() > 0.5 ? 'rgba(255, 240, 170, 0.55)' : 'rgba(130, 84, 18, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      ctx.lineTo(cx + Math.cos(a + 0.35) * (r + len * 0.25), cy + Math.sin(a + 0.35) * (r + len * 0.25));
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createCornCobTexture(maxAniso = 4): THREE.CanvasTexture {
+  const w = 128;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#D9910F';
+    ctx.fillRect(0, 0, w, h);
+    const cols = 10;
+    const rows = 14;
+    const cw = w / cols;
+    const ch = h / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const ox = (r % 2) * (cw * 0.35);
+        ctx.fillStyle = (r + c) % 3 === 0 ? '#FFE14D' : '#FACC15';
+        ctx.beginPath();
+        ctx.roundRect(c * cw + ox - cw * 0.1 + 1, r * ch + 1, cw - 2, ch - 2, 2.5);
+        ctx.fill();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+

@@ -6,6 +6,7 @@ import {
   computeDewPoint,
   getDefaultWeatherReport,
   generateFarmRecommendations,
+  deriveForecastSceneState,
 } from '../weather';
 
 describe('Weather & Farm Recommendations Service', () => {
@@ -36,5 +37,20 @@ describe('Weather & Farm Recommendations Service', () => {
     const recs = generateFarmRecommendations(report, 62);
     expect(recs.some((r) => r.actionType === 'schedule_irrigation')).toBe(true);
     expect(recs.some((r) => r.actionType === 'skip_irrigation')).toBe(true);
+  });
+
+  it('derives forecast animation states including rain days and post-rain rainbows', () => {
+    const report = getDefaultWeatherReport();
+    const live = deriveForecastSceneState(report, null);
+    expect(live.sceneMode).toBe('sunny');
+    expect(live.label).toBe('Live now');
+
+    const rainDay = deriveForecastSceneState(report, 2);
+    expect(rainDay.sceneMode).toBe('rain');
+    expect(rainDay.rainMm).toBeGreaterThan(5);
+
+    const clearingDay = deriveForecastSceneState(report, 4);
+    expect(clearingDay.isRainbowAfterRain).toBe(true);
+    expect(clearingDay.sceneMode).toBe('rainbow');
   });
 });

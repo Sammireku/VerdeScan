@@ -291,6 +291,7 @@ input[type="submit"] {
 @media (prefers-reduced-motion: reduce) {
   .vs-leaf-particle,
   .vs-spring-pop,
+  .vs-voice-bar,
   .animate-slide-left,
   .animate-slide-right {
     animation: none !important;

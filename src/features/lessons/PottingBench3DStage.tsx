@@ -27,13 +27,17 @@ import {
 } from './PottingCutawayDiagram';
 import {
   createBenchShadowTexture,
+  createBotanicalLeafTextures,
   createLinenMatTexture,
   createMediumTextures,
+  createNurseryRootballTextures,
   createOakBenchTextures,
   createSeedPacketTexture,
+  createStudioWallTexture,
   createTerracottaTextures,
   createWoodBoardTexture,
   type BenchMediumKind,
+  type LeafTextureKind,
 } from './pottingBenchTextures';
 
 export interface PottingBench3DStageProps {
@@ -106,20 +110,20 @@ function getCameraPreset(
 
   switch (lessonId) {
     case 'tomatoes':
-      // Step 1: high angle looking right DOWN inside the empty pot at the drainage hole!
-      if (stepIndex === 0) return { pos: [-0.15, 3.85, 3.1], target: [0, 0.35, 0.1] };
-      // Step 2: straight-on cutaway showing the thin base layer!
-      if (stepIndex === 1) return { pos: [0.05, 1.5, 4.85], target: [0, 0.72, 0] };
-      // Step 3: zoom right onto the olive nursery starter pot on the bench!
-      if (stepIndex === 2) return { pos: [1.18, 1.48, 3.65], target: [1.15, 0.85, 0.25] };
-      // Step 4: straight-on cutaway showing buried stem & white adventitious roots!
-      if (stepIndex === 3) return { pos: [0.08, 1.52, 4.75], target: [0, 0.9, 0] };
-      // Step 5: full solid terracotta pot topped 2 cm below rim
-      if (stepIndex === 4) return { pos: [0.18, 1.88, 5.1], target: [0, 1.02, 0] };
-      // Step 6: watering can lifted & pouring water arc into pot!
-      if (stepIndex === 5) return { pos: [-0.1, 1.75, 5.5], target: [-0.15, 1.08, 0] };
-      // Step 7: wide sun & stake hero shot
-      return { pos: [-0.25, 2.05, 5.75], target: [0, 1.25, 0] };
+      // pb4: high bird's-eye angle looking straight down inside the empty pot at the drainage hole!
+      if (stepIndex === 0) return { pos: [-0.08, 4.18, 2.55], target: [0, 0.42, 0.08] };
+      // pb2: straight-on cutaway showing the thin base soil layer & drainage hole!
+      if (stepIndex === 1) return { pos: [0.04, 1.48, 4.82], target: [0, 0.72, 0] };
+      // pb3: closer side angle on solid pot + tomato seedling in olive starter pot showing white root nodules!
+      if (stepIndex === 2) return { pos: [0.68, 1.42, 4.15], target: [0.62, 0.92, 0.14] };
+      // pb5: straight-on cutaway showing buried stem, old root ring, white adventitious roots & depth ruler!
+      if (stepIndex === 3) return { pos: [0.06, 1.5, 4.72], target: [0, 0.88, 0] };
+      // pb1: warm hero solid terracotta pot topped 2 cm below rim
+      if (stepIndex === 4) return { pos: [0.12, 1.68, 5.12], target: [0, 1.0, 0] };
+      // pb7-pb9: cream watering can lifted & tilted right over pot pouring sparkling water stream!
+      if (stepIndex === 5) return { pos: [-0.14, 1.68, 5.38], target: [-0.22, 1.06, 0] };
+      // pb6: clean hero shot with wooden bamboo stake & natural twine tie
+      return { pos: [-0.12, 1.72, 5.28], target: [0, 1.12, 0] };
     case 'strawberries':
       if (stepIndex === 1) return { pos: [0.45, 1.85, 4.8], target: [0, 0.92, 0] };
       if (stepIndex === 4) return { pos: [0.12, 1.5, 4.7], target: [0, 0.9, 0] };
@@ -390,9 +394,9 @@ function buildWateringCan(): THREE.Group {
     roughness: 0.55,
   });
 
-  // Body
+  // Tapered matte cream body matching pb1 / pb7-pb9 watering can silhouette
   const body = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.38, 0.46, 0.96, 26),
+    new THREE.CylinderGeometry(0.29, 0.48, 0.96, 32),
     enamelMat
   );
   body.position.y = 0.48;
@@ -402,7 +406,7 @@ function buildWateringCan(): THREE.Group {
 
   // Inner dark opening at top rim
   const topOpen = new THREE.Mesh(
-    new THREE.CircleGeometry(0.33, 24),
+    new THREE.CircleGeometry(0.25, 24),
     spoutDarkMat
   );
   topOpen.rotation.x = -Math.PI / 2;
@@ -456,7 +460,7 @@ function buildWateringCan(): THREE.Group {
     roughness: 0.34,
     metalness: 0.14,
   });
-  const topRimRing = new THREE.Mesh(new THREE.TorusGeometry(0.382, 0.018, 10, 32), rimBandMat);
+  const topRimRing = new THREE.Mesh(new THREE.TorusGeometry(0.292, 0.017, 10, 32), rimBandMat);
   topRimRing.rotation.x = Math.PI / 2;
   topRimRing.position.y = 0.955;
   can.add(topRimRing);
@@ -508,27 +512,316 @@ function makeTube(
   return mesh;
 }
 
+/**
+ * Creates a botanically curved, gently cupped, organically arching leaf blade geometry
+ * with UV coordinates aligned (0..1, 0..1) for veined botanical color/bump/alpha maps.
+ * Base sits at origin (0,0,0) and extends along +Z to `length`.
+ */
+function createCurvedLeafGeometry(
+  length: number,
+  width: number,
+  archDroop = 0.24,
+  cupDepth = 0.032,
+  segW = 6,
+  segL = 9
+): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  const cols = segW + 1;
+  const rows = segL + 1;
+  const positions = new Float32Array(cols * rows * 3);
+  const uvs = new Float32Array(cols * rows * 2);
+  const indices: number[] = [];
+
+  for (let r = 0; r < rows; r++) {
+    const v = r / segL; // 0 = base, 1 = tip
+    const z = v * length;
+    // Gentle upward launch then natural gravity arch toward tip
+    const archY = Math.sin(v * Math.PI * 0.85) * length * (archDroop * 0.35) - v * v * length * archDroop;
+    const widthEnvelope = Math.sin(Math.pow(v, 0.72) * Math.PI);
+    for (let c = 0; c < cols; c++) {
+      const u = c / segW; // 0..1 across width
+      const s = u * 2 - 1; // -1..1
+      const x = s * width * 0.5 * (0.28 + 0.72 * widthEnvelope);
+      // Slight V-fold along midrib + subtle organic edge ruffle
+      const cupY = Math.abs(s) * cupDepth * (0.4 + 0.6 * widthEnvelope);
+      const ruffle = Math.sin(v * Math.PI * 5.0 + s * 1.4) * Math.abs(s) * length * 0.022;
+      const idx = r * cols + c;
+      positions[idx * 3] = x;
+      positions[idx * 3 + 1] = archY + cupY + ruffle;
+      positions[idx * 3 + 2] = z;
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = v;
+    }
+  }
+
+  for (let r = 0; r < segL; r++) {
+    for (let c = 0; c < segW; c++) {
+      const a = r * cols + c;
+      const b = a + 1;
+      const d = (r + 1) * cols + c;
+      const e = d + 1;
+      indices.push(a, d, b);
+      indices.push(b, d, e);
+    }
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function makeLeaf(
   length: number,
   width: number,
   mat: THREE.Material,
   thickness = 0.024
 ): THREE.Mesh {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.quadraticCurveTo(width * 0.58, length * 0.42, 0, length);
-  shape.quadraticCurveTo(-width * 0.58, length * 0.42, 0, 0);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness,
-    bevelEnabled: true,
-    bevelSize: thickness * 0.45,
-    bevelThickness: thickness * 0.35,
-    bevelSegments: 2,
-  });
-  geo.rotateX(-Math.PI / 2);
+  const arch = thickness >= 0.036 ? 0.14 : 0.25;
+  const cup = thickness >= 0.036 ? 0.042 : 0.032;
+  const geo = createCurvedLeafGeometry(length, width, arch, cup);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
+  mesh.receiveShadow = true;
   return mesh;
+}
+
+/**
+ * Builds an authentic compound pinnate tomato branch with a slender arching petiole stalk,
+ * two opposite pairs of serrated leaflets, and a larger terminal leaflet.
+ */
+function buildCompoundTomatoBranch(
+  branchLen: number,
+  stemMat: THREE.Material,
+  leafMat: THREE.Material,
+  youngLeafMat: THREE.Material
+): THREE.Group {
+  const branch = new THREE.Group();
+  const petiole = makeTube(
+    [
+      [0, 0, 0],
+      [0, branchLen * 0.09, branchLen * 0.36],
+      [0, branchLen * 0.02, branchLen * 0.72],
+      [0, -branchLen * 0.12, branchLen * 0.96],
+    ],
+    Math.max(0.009, branchLen * 0.022),
+    stemMat,
+    10,
+    6
+  );
+  branch.add(petiole);
+
+  // Pair 1 (near base)
+  const pairs = [
+    { z: branchLen * 0.34, y: branchLen * 0.08, len: branchLen * 0.42, wid: branchLen * 0.28, yaw: 1.02 },
+    { z: branchLen * 0.64, y: branchLen * 0.03, len: branchLen * 0.48, wid: branchLen * 0.32, yaw: 0.88 },
+  ];
+  pairs.forEach((p, pIdx) => {
+    [-1, 1].forEach((side) => {
+      const lf = makeLeaf(p.len, p.wid, pIdx === 1 ? youngLeafMat : leafMat, 0.018);
+      lf.position.set(side * 0.012, p.y, p.z);
+      lf.rotation.set(0.18 + pIdx * 0.05, side * p.yaw, side * -0.14);
+      branch.add(lf);
+    });
+  });
+
+  // Terminal serrated leaflet at tip
+  const tip = makeLeaf(branchLen * 0.56, branchLen * 0.36, youngLeafMat, 0.018);
+  tip.position.set(0, -branchLen * 0.1, branchLen * 0.92);
+  tip.rotation.set(0.26, 0, 0);
+  branch.add(tip);
+
+  return branch;
+}
+
+/**
+ * Watertight tapered soil wedge strictly fitting inside any pot built by buildCutawayPot().
+ * Matches LatheGeometry's exact convention: x = r * sin(phi), z = r * cos(phi).
+ * Zero gaps, zero hollow shells, and zero protrusion outside the tapered pot walls!
+ */
+interface SolidSoilWedge {
+  group: THREE.Group;
+  update: (params: {
+    innerBotR: number;
+    innerTopR: number;
+    yBot: number;
+    yTopMax: number;
+    fillY: number;
+    isFull: boolean;
+    moundAmp?: number;
+  }) => void;
+  setMaterial: (mat: THREE.Material) => void;
+  dispose: () => void;
+}
+
+function createSolidSoilWedge(mat: THREE.Material): SolidSoilWedge {
+  const group = new THREE.Group();
+  const ARC_SEGS = 32;
+  const RAD_SEGS = 4;
+
+  // 1. Curved outer frustum wall (matches pot inner taper strictly)
+  const wallGeo = new THREE.BufferGeometry();
+  const wallPos = new Float32Array((ARC_SEGS + 1) * 2 * 3);
+  const wallUv = new Float32Array((ARC_SEGS + 1) * 2 * 2);
+  const wallIdx: number[] = [];
+  for (let i = 0; i < ARC_SEGS; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = (i + 1) * 2;
+    const d = c + 1;
+    wallIdx.push(a, c, b, b, c, d);
+  }
+  wallGeo.setAttribute('position', new THREE.BufferAttribute(wallPos, 3));
+  wallGeo.setAttribute('uv', new THREE.BufferAttribute(wallUv, 2));
+  wallGeo.setIndex(wallIdx);
+  const wallMesh = new THREE.Mesh(wallGeo, mat);
+  wallMesh.receiveShadow = true;
+
+  // 2. Top contoured soil surface sector (gentle organic mound!)
+  const topGeo = new THREE.BufferGeometry();
+  const topVerts = (ARC_SEGS + 1) * (RAD_SEGS + 1);
+  const topPos = new Float32Array(topVerts * 3);
+  const topUv = new Float32Array(topVerts * 2);
+  const topIdx: number[] = [];
+  for (let r = 0; r < RAD_SEGS; r++) {
+    for (let i = 0; i < ARC_SEGS; i++) {
+      const a = r * (ARC_SEGS + 1) + i;
+      const b = a + 1;
+      const c = (r + 1) * (ARC_SEGS + 1) + i;
+      const d = c + 1;
+      topIdx.push(a, b, c, b, d, c);
+    }
+  }
+  topGeo.setAttribute('position', new THREE.BufferAttribute(topPos, 3));
+  topGeo.setAttribute('uv', new THREE.BufferAttribute(topUv, 2));
+  topGeo.setIndex(topIdx);
+  const topMesh = new THREE.Mesh(topGeo, mat);
+  topMesh.receiveShadow = true;
+
+  // 3. Two exact radial vertical cross-section faces sealing the cutaway V-wedge airtight
+  const buildSliceGeo = () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(4 * 3), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(4 * 2), 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    return g;
+  };
+  const sliceRightGeo = buildSliceGeo();
+  const sliceLeftGeo = buildSliceGeo();
+  const sliceRight = new THREE.Mesh(sliceRightGeo, mat);
+  const sliceLeft = new THREE.Mesh(sliceLeftGeo, mat);
+  sliceRight.receiveShadow = true;
+  sliceLeft.receiveShadow = true;
+
+  group.add(wallMesh, topMesh, sliceRight, sliceLeft);
+
+  let lastKey = '';
+
+  return {
+    group,
+    update: ({ innerBotR, innerTopR, yBot, yTopMax, fillY, isFull, moundAmp = 0.028 }) => {
+      const clampedY = Math.max(yBot + 0.008, Math.min(yTopMax, fillY));
+      const key = `${innerBotR.toFixed(3)}|${innerTopR.toFixed(3)}|${yBot.toFixed(3)}|${clampedY.toFixed(3)}|${isFull ? 1 : 0}|${moundAmp.toFixed(3)}`;
+      if (key === lastKey) return;
+      lastKey = key;
+
+      const frac = Math.max(0.01, Math.min(1, (clampedY - yBot) / Math.max(0.01, yTopMax - yBot)));
+      const inset = 0.01;
+      const rBot = Math.max(0.08, innerBotR - inset);
+      const rTop = Math.max(0.08, innerBotR + (innerTopR - innerBotR) * frac - inset);
+      const openHalf = isFull ? 0.0 : 0.94;
+      const phiStart = openHalf;
+      const phiLen = isFull ? Math.PI * 2 : Math.PI * 2 - openHalf * 2;
+      const h = clampedY - yBot;
+
+      // Update outer frustum wall
+      const wP = wallGeo.attributes.position as THREE.BufferAttribute;
+      const wU = wallGeo.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i <= ARC_SEGS; i++) {
+        const t = i / ARC_SEGS;
+        const phi = phiStart + t * phiLen;
+        const sp = Math.sin(phi);
+        const cp = Math.cos(phi);
+        wP.setXYZ(i * 2, sp * rBot, yBot, cp * rBot);
+        wP.setXYZ(i * 2 + 1, sp * rTop, clampedY, cp * rTop);
+        wU.setXY(i * 2, t * 2.4, 0);
+        wU.setXY(i * 2 + 1, t * 2.4, h * 1.15);
+      }
+      wP.needsUpdate = true;
+      wU.needsUpdate = true;
+      wallGeo.computeVertexNormals();
+
+      // Update top surface sector with gentle center dome
+      const tP = topGeo.attributes.position as THREE.BufferAttribute;
+      const tU = topGeo.attributes.uv as THREE.BufferAttribute;
+      for (let r = 0; r <= RAD_SEGS; r++) {
+        const rf = r / RAD_SEGS;
+        const rad = rf * rTop;
+        const dome = moundAmp * (1 - rf * rf);
+        for (let i = 0; i <= ARC_SEGS; i++) {
+          const t = i / ARC_SEGS;
+          const phi = phiStart + t * phiLen;
+          const x = Math.sin(phi) * rad;
+          const z = Math.cos(phi) * rad;
+          const idx = r * (ARC_SEGS + 1) + i;
+          // Subtle micro undulation for realistic loose potting mix surface
+          const bumpy = rf > 0.05 && rf < 0.96 ? Math.sin(phi * 5 + rf * 6) * 0.008 : 0;
+          tP.setXYZ(idx, x, clampedY + dome + bumpy, z);
+          tU.setXY(idx, x * 0.72 + 0.5, z * 0.72 + 0.5);
+        }
+      }
+      tP.needsUpdate = true;
+      tU.needsUpdate = true;
+      topGeo.computeVertexNormals();
+
+      // Update exact radial cutaway slice walls
+      sliceRight.visible = !isFull;
+      sliceLeft.visible = !isFull;
+      if (!isFull) {
+        const updateSlice = (geo: THREE.BufferGeometry, phi: number, flip: boolean) => {
+          const p = geo.attributes.position as THREE.BufferAttribute;
+          const u = geo.attributes.uv as THREE.BufferAttribute;
+          const sp = Math.sin(phi);
+          const cp = Math.cos(phi);
+          const yCenterTop = clampedY + moundAmp;
+          // Quad corners: center-bot, outer-bot, outer-top, center-top
+          if (!flip) {
+            p.setXYZ(0, 0, yBot, 0);
+            p.setXYZ(1, sp * rBot, yBot, cp * rBot);
+            p.setXYZ(2, sp * rTop, clampedY, cp * rTop);
+            p.setXYZ(3, 0, yCenterTop, 0);
+          } else {
+            p.setXYZ(0, 0, yBot, 0);
+            p.setXYZ(1, 0, yCenterTop, 0);
+            p.setXYZ(2, sp * rTop, clampedY, cp * rTop);
+            p.setXYZ(3, sp * rBot, yBot, cp * rBot);
+          }
+          u.setXY(0, 0, 0);
+          u.setXY(1, !flip ? rBot * 1.15 : 0, !flip ? 0 : h * 1.15);
+          u.setXY(2, rTop * 1.15, h * 1.15);
+          u.setXY(3, !flip ? 0 : rBot * 1.15, !flip ? h * 1.15 : 0);
+          p.needsUpdate = true;
+          u.needsUpdate = true;
+          geo.computeVertexNormals();
+        };
+        updateSlice(sliceRightGeo, phiStart, false);
+        updateSlice(sliceLeftGeo, phiStart + phiLen, true);
+      }
+    },
+    setMaterial: (nextMat) => {
+      wallMesh.material = nextMat;
+      topMesh.material = nextMat;
+      sliceRight.material = nextMat;
+      sliceLeft.material = nextMat;
+    },
+    dispose: () => {
+      wallGeo.dispose();
+      topGeo.dispose();
+      sliceRightGeo.dispose();
+      sliceLeftGeo.dispose();
+    },
+  };
 }
 
 export function PottingBench3DStage({
@@ -784,6 +1077,7 @@ export function PottingBench3DStage({
     const clayTex = createTerracottaTextures(maxAniso);
     const boardTex = createWoodBoardTexture(maxAniso);
     const linenTex = createLinenMatTexture(maxAniso);
+    const wallTex = createStudioWallTexture(maxAniso);
     const shadowTex = createBenchShadowTexture();
     const seedTexMap: Record<LessonId, THREE.CanvasTexture> = {
       tomatoes: createSeedPacketTexture('Tomato', maxAniso),
@@ -811,6 +1105,18 @@ export function PottingBench3DStage({
       lavender_grit: createMediumTextures('lavender_grit', maxAniso),
       water: createMediumTextures('water', maxAniso),
     };
+
+    const leafTexCache: Record<
+      LeafTextureKind,
+      { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; alphaMap: THREE.CanvasTexture }
+    > = {
+      tomato: createBotanicalLeafTextures('tomato', maxAniso),
+      broad: createBotanicalLeafTextures('broad', maxAniso),
+      sage: createBotanicalLeafTextures('sage', maxAniso),
+      carrot: createBotanicalLeafTextures('carrot', maxAniso),
+      orchid: createBotanicalLeafTextures('orchid', maxAniso),
+    };
+    const rootballTex = createNurseryRootballTextures(maxAniso);
 
     const terracottaOuterMat = new THREE.MeshStandardMaterial({
       map: clayTex.map,
@@ -892,10 +1198,10 @@ export function PottingBench3DStage({
     benchMesh.receiveShadow = true;
     scene.add(benchMesh);
 
-    // Cream sunlit studio backdrop wall
+    // Sunlit warm cream plaster wall with soft diagonal window shadow beams (pb1-pb9)
     const wallMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(20, 10),
-      new THREE.MeshStandardMaterial({ color: '#EAE4D8', roughness: 0.98 })
+      new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.98 })
     );
     wallMesh.position.set(0, 4.1, -3.5);
     wallMesh.receiveShadow = true;
@@ -1053,8 +1359,8 @@ export function PottingBench3DStage({
     );
     bowlSoil.scale.set(1.0, 0.34, 1.0);
     bowlSoil.position.y = 0.36;
-    // Wooden soil scoop tucked diagonally inside bowl
-    const scoop = new THREE.Group();
+    // Wooden soil scoop as world-space animated rig (lifts from bowl to pour into pot on Add Base Layer!)
+    const scoopRig = new THREE.Group();
     const scoopHandle = new THREE.Mesh(
       new THREE.CylinderGeometry(0.05, 0.045, 0.4, 10),
       new THREE.MeshStandardMaterial({ color: '#DEC9A4', roughness: 0.75 })
@@ -1062,7 +1368,7 @@ export function PottingBench3DStage({
     scoopHandle.rotation.z = Math.PI / 2;
     scoopHandle.position.x = 0.36;
     const scoopCup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.14, 0.52, 14, 1, false, 0, Math.PI),
+      new THREE.CylinderGeometry(0.145, 0.145, 0.54, 16, 1, false, 0, Math.PI),
       new THREE.MeshStandardMaterial({
         color: '#E5D3B3',
         roughness: 0.76,
@@ -1072,14 +1378,19 @@ export function PottingBench3DStage({
     scoopCup.rotation.z = Math.PI / 2;
     scoopCup.position.x = -0.05;
     const scoopSoil = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.08, 0.24),
+      new THREE.SphereGeometry(0.18, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
       soilFillMat
     );
-    scoopSoil.position.set(-0.05, 0.02, 0);
-    scoop.add(scoopHandle, scoopCup, scoopSoil);
-    scoop.position.set(0.05, 0.56, 0.06);
-    scoop.rotation.set(0.18, -0.35, 0.26);
-    bowlRig.add(bowlOuter, bowlSoil, scoop);
+    scoopSoil.scale.set(1.32, 0.62, 0.74);
+    scoopSoil.position.set(-0.07, -0.01, 0);
+    scoopRig.add(scoopHandle, scoopCup, scoopSoil);
+    const scoopHomePos = new THREE.Vector3(1.97, 0.56, -0.29);
+    const scoopHomeRot = new THREE.Euler(0.18, -0.35, 0.26);
+    scoopRig.position.copy(scoopHomePos);
+    scoopRig.rotation.copy(scoopHomeRot);
+    scene.add(scoopRig);
+
+    bowlRig.add(bowlOuter, bowlSoil);
     bowlRig.position.set(1.92, 0.0, -0.35);
     scene.add(bowlRig);
 
@@ -1137,20 +1448,51 @@ export function PottingBench3DStage({
     starterPotGroup.position.set(1.18, 0.0, 0.28);
     scene.add(starterPotGroup);
 
-    // 6. Clipped lower tomato leaves resting flat on the bench (Step 3–7!)
+    // 6. Clipped lower tomato leaves resting naturally on the bench (realistic veined & serrated!)
     const clippedLeavesGroup = new THREE.Group();
     const leafMat = new THREE.MeshPhysicalMaterial({
-      color: '#5C983E',
-      roughness: 0.46,
+      map: leafTexCache.tomato.map,
+      bumpMap: leafTexCache.tomato.bumpMap,
+      bumpScale: 0.018,
+      alphaMap: leafTexCache.tomato.alphaMap,
+      alphaTest: 0.46,
+      roughness: 0.44,
       clearcoat: 0.16,
-      clearcoatRoughness: 0.54,
+      clearcoatRoughness: 0.52,
+      side: THREE.DoubleSide,
+    });
+    const leafYoungMat = new THREE.MeshPhysicalMaterial({
+      map: leafTexCache.tomato.map,
+      bumpMap: leafTexCache.tomato.bumpMap,
+      bumpScale: 0.016,
+      alphaMap: leafTexCache.tomato.alphaMap,
+      alphaTest: 0.46,
+      color: '#D9F0AE',
+      roughness: 0.4,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.48,
       side: THREE.DoubleSide,
     });
     const leafDarkMat = new THREE.MeshPhysicalMaterial({
-      color: '#3F6F36',
-      roughness: 0.42,
-      clearcoat: 0.2,
-      clearcoatRoughness: 0.5,
+      map: leafTexCache.broad.map,
+      bumpMap: leafTexCache.broad.bumpMap,
+      bumpScale: 0.018,
+      alphaMap: leafTexCache.broad.alphaMap,
+      alphaTest: 0.46,
+      roughness: 0.38,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.44,
+      side: THREE.DoubleSide,
+    });
+    const leafOrchidMat = new THREE.MeshPhysicalMaterial({
+      map: leafTexCache.orchid.map,
+      bumpMap: leafTexCache.orchid.bumpMap,
+      bumpScale: 0.016,
+      alphaMap: leafTexCache.orchid.alphaMap,
+      alphaTest: 0.46,
+      roughness: 0.32,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.36,
       side: THREE.DoubleSide,
     });
     [
@@ -1158,9 +1500,9 @@ export function PottingBench3DStage({
       { x: 1.88, z: 0.58, rot: -0.45 },
       { x: 1.38, z: 0.92, rot: 2.1 },
     ].forEach(({ x, z, rot }) => {
-      const lf = makeLeaf(0.32, 0.16, leafMat, 0.015);
+      const lf = makeLeaf(0.36, 0.22, leafMat, 0.015);
       lf.position.set(x, 0.025, z);
-      lf.rotation.set(0.05, rot, 0.04);
+      lf.rotation.set(0.06, rot, 0.04);
       clippedLeavesGroup.add(lf);
     });
     scene.add(clippedLeavesGroup);
@@ -1245,18 +1587,24 @@ export function PottingBench3DStage({
     });
     scene.add(strawPropsGroup);
 
-    // Soft distant background plant on upper-right (editorial depth!)
+    // Soft distant background potted plant on warm oak wall shelf (matches pb1-pb9 depth!)
     const bgPlantGroup = new THREE.Group();
+    const bgShelf = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.09, 0.52),
+      new THREE.MeshStandardMaterial({ color: '#CFA97A', roughness: 0.88 })
+    );
+    bgShelf.position.set(2.85, 1.0, -2.55);
+    bgPlantGroup.add(bgShelf);
     const bgPot = new THREE.Mesh(
       new THREE.CylinderGeometry(0.36, 0.28, 0.62, 16),
       new THREE.MeshStandardMaterial({ color: '#C67A52', roughness: 0.9 })
     );
     bgPot.position.set(2.85, 1.35, -2.55);
     bgPlantGroup.add(bgPot);
-    for (let i = 0; i < 4; i++) {
-      const blade = makeLeaf(1.3, 0.24, leafDarkMat);
+    for (let i = 0; i < 6; i++) {
+      const blade = makeLeaf(1.25, 0.28, leafOrchidMat, 0.04);
       blade.position.set(2.85, 1.62, -2.55);
-      blade.rotation.set(-0.2 + i * 0.08, (i - 1.5) * 0.45, 0);
+      blade.rotation.set(-0.22 + i * 0.07, (i - 2.5) * 0.38, 0);
       bgPlantGroup.add(blade);
     }
     scene.add(bgPlantGroup);
@@ -1394,21 +1742,14 @@ export function PottingBench3DStage({
     );
     scene.add(potRig);
 
-    // Soil Cross-Section Core (with full top cap option when solid pot!)
-    const soilGroup = new THREE.Group();
-    const soilCylCut = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.83, 0.61, 1.0, 28, 1, false, 0.94, Math.PI * 2 - 1.88),
-      soilFillMat
-    );
-    const soilCapPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 1.0), soilFillMat);
-    soilCapPlane.position.set(0, 0, 0.3);
-    const soilTopDiskFull = new THREE.Mesh(new THREE.CircleGeometry(0.82, 32), soilFillMat);
-    soilTopDiskFull.rotation.x = -Math.PI / 2;
-    soilTopDiskFull.position.y = 0.5;
-    const waterlogPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.34), waterlogBandMat);
-    waterlogPlane.position.set(0, -0.32, 0.32);
-    soilGroup.add(soilCylCut, soilCapPlane, soilTopDiskFull, waterlogPlane);
-    potRig.add(soilGroup);
+    // Watertight tapered solid soil wedge matching buildCutawayPot inner walls EXACTLY!
+    const solidSoilWedge = createSolidSoilWedge(soilFillMat);
+    potRig.add(solidSoilWedge.group);
+
+    // Subtle moisture/waterlog warning tint band across front cutaway
+    const waterlogPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.28), waterlogBandMat);
+    waterlogPlane.position.set(0, 0.24, 0.06);
+    potRig.add(waterlogPlane);
 
     // Mulch ring
     const mulchGroup = new THREE.Group();
@@ -1448,66 +1789,132 @@ export function PottingBench3DStage({
       tomatoGroup.add(b);
     }
 
-    // Main old root ball
+    // Distinct warm tan/amber fibrous nursery peat rootball plug (clearly different from dark fresh potting mix!)
+    const rootballMat = new THREE.MeshStandardMaterial({
+      map: rootballTex.map,
+      bumpMap: rootballTex.bumpMap,
+      bumpScale: 0.038,
+      roughness: 0.96,
+      side: THREE.DoubleSide,
+    });
+    const oldRootFiberMat = new THREE.MeshStandardMaterial({
+      color: '#CCA777',
+      roughness: 0.86,
+    });
+    const tNurseryPlug = new THREE.Group();
+    // Tapered nursery starter-pot plug sitting cleanly in the cutaway pocket
+    const plugBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.185, 0.36, 22, 1, false, 0, Math.PI * 2),
+      rootballMat
+    );
+    plugBody.scale.set(1.04, 1.0, 0.72);
+    plugBody.position.set(0, -0.14, 0.03);
+    plugBody.castShadow = true;
+    // Soft compacted top shoulder of the original nursery soil plug
+    const plugShoulder = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      rootballMat
+    );
+    plugShoulder.scale.set(1.02, 0.24, 0.72);
+    plugShoulder.position.set(0, 0.04, 0.03);
+    tNurseryPlug.add(plugBody, plugShoulder);
+    tomatoGroup.add(tNurseryPlug);
+
+    // Original nursery root system: denser, warmer golden-tan roots tightly circling on the front of the plug
     const tOldRoots = new THREE.Group();
     [
-      [[0, 0.04, 0], [-0.18, -0.08, 0.26], [-0.34, -0.26, 0.36]],
-      [[0, 0.04, 0], [0.16, -0.08, 0.28], [0.3, -0.26, 0.36]],
-      [[0, 0.02, 0], [-0.08, -0.14, 0.28], [-0.14, -0.34, 0.38]],
-      [[0, 0.02, 0], [0.09, -0.14, 0.28], [0.06, -0.36, 0.38]],
-    ].forEach((pts) => tOldRoots.add(makeTube(pts as [number, number, number][], 0.02, rootMat)));
+      [[0, 0.04, 0.09], [-0.14, -0.05, 0.18], [-0.21, -0.21, 0.18], [-0.12, -0.32, 0.15]],
+      [[0, 0.04, 0.09], [0.14, -0.05, 0.18], [0.21, -0.2, 0.18], [0.13, -0.32, 0.15]],
+      [[-0.03, 0.03, 0.1], [-0.08, -0.12, 0.21], [-0.11, -0.3, 0.18]],
+      [[0.03, 0.03, 0.1], [0.09, -0.14, 0.21], [0.07, -0.31, 0.18]],
+      [[-0.06, -0.05, 0.15], [-0.16, -0.15, 0.2], [-0.04, -0.26, 0.2]],
+      [[0.06, -0.05, 0.15], [0.17, -0.17, 0.2], [0.05, -0.28, 0.19]],
+      [[0, -0.08, 0.17], [-0.06, -0.22, 0.21], [0.03, -0.34, 0.17]],
+    ].forEach((pts) => tOldRoots.add(makeTube(pts as [number, number, number][], 0.017, oldRootFiberMat, 12, 6)));
     tomatoGroup.add(tOldRoots);
 
-    // Crisp white adventitious roots unfurling along the buried stem (front of cutaway!)
+    // NEW bright ivory-white adventitious roots unfurling along the buried green stem ABOVE the nursery plug!
+    // Z coords stay cleanly in front of the ±0.94 rad cutaway soil slice planes (z >= |x| * 0.731 + 0.02)
     const tAdvRoots = new THREE.Group();
-    const whiteRootMat = new THREE.MeshStandardMaterial({ color: '#F8F2E4', roughness: 0.85 });
+    const whiteRootMat = new THREE.MeshStandardMaterial({
+      color: '#FCF9F2',
+      emissive: '#EDE5D2',
+      emissiveIntensity: 0.14,
+      roughness: 0.76,
+    });
     [
-      [[0, 0.42, 0.06], [-0.18, 0.34, 0.26], [-0.32, 0.2, 0.38]],
-      [[0, 0.5, 0.06], [0.18, 0.42, 0.26], [0.3, 0.28, 0.38]],
-      [[0, 0.62, 0.06], [-0.16, 0.54, 0.28], [-0.26, 0.42, 0.38]],
-      [[0, 0.72, 0.06], [0.16, 0.64, 0.28], [0.26, 0.5, 0.38]],
-      [[0, 0.82, 0.06], [-0.12, 0.74, 0.28], [-0.2, 0.64, 0.38]],
-      [[0, 0.82, 0.06], [0.12, 0.76, 0.28], [0.2, 0.66, 0.38]],
+      [[0, 0.18, 0.06], [-0.15, 0.14, 0.15], [-0.28, 0.08, 0.23]],
+      [[0, 0.22, 0.06], [0.15, 0.17, 0.15], [0.29, 0.1, 0.24]],
+      [[0, 0.3, 0.06], [-0.17, 0.26, 0.16], [-0.31, 0.19, 0.25]],
+      [[0, 0.34, 0.06], [0.17, 0.29, 0.16], [0.3, 0.21, 0.25]],
+      [[0, 0.42, 0.06], [-0.14, 0.39, 0.15], [-0.26, 0.32, 0.22]],
+      [[0, 0.46, 0.06], [0.14, 0.42, 0.15], [0.26, 0.35, 0.22]],
+      [[0, 0.54, 0.06], [-0.11, 0.51, 0.13], [-0.21, 0.46, 0.19]],
+      [[0, 0.54, 0.06], [0.11, 0.51, 0.13], [0.21, 0.46, 0.19]],
     ].forEach((pts) =>
-      tAdvRoots.add(makeTube(pts as [number, number, number][], 0.017, whiteRootMat))
+      tAdvRoots.add(makeTube(pts as [number, number, number][], 0.0125, whiteRootMat, 12, 6))
     );
     tomatoGroup.add(tAdvRoots);
 
-    // Lower leaves (removed in step 3)
+    // Lower compound leaves (removed before deep planting!)
     const tLowerLeaves = new THREE.Group();
-    const tLowL = makeLeaf(0.46, 0.22, leafMat);
-    tLowL.position.set(-0.04, 0.52, 0.04);
-    tLowL.rotation.set(0.32, Math.PI * 0.58, 0);
-    const tLowR = makeLeaf(0.46, 0.22, leafMat);
-    tLowR.position.set(0.04, 0.62, 0.04);
-    tLowR.rotation.set(0.32, -Math.PI * 0.58, 0);
+    const tLowL = buildCompoundTomatoBranch(0.42, stemMat, leafMat, leafYoungMat);
+    tLowL.position.set(-0.02, 0.48, 0.02);
+    tLowL.rotation.set(0.18, -Math.PI * 0.55, 0.08);
+    const tLowR = buildCompoundTomatoBranch(0.42, stemMat, leafMat, leafYoungMat);
+    tLowR.position.set(0.02, 0.58, 0.02);
+    tLowR.rotation.set(0.18, Math.PI * 0.55, -0.08);
     tLowerLeaves.add(tLowL, tLowR);
     tomatoGroup.add(tLowerLeaves);
 
-    // Lush healthy top canopy
+    // Lush healthy top canopy built from authentic compound pinnate tomato branches!
     const tCanopy = new THREE.Group();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const lf = makeLeaf(0.56, 0.28, leafMat);
-      lf.position.set(Math.sin(a) * 0.04, 1.24 + (i % 3) * 0.14, Math.cos(a) * 0.04);
-      lf.rotation.set(0.44, a, 0);
-      tCanopy.add(lf);
-    }
+    const branchSpecs: { y: number; yaw: number; pitch: number; len: number }[] = [
+      { y: 1.06, yaw: 0.42, pitch: 0.22, len: 0.54 },
+      { y: 1.12, yaw: 1.95, pitch: 0.18, len: 0.56 },
+      { y: 1.18, yaw: 3.45, pitch: 0.2, len: 0.54 },
+      { y: 1.24, yaw: 5.05, pitch: 0.16, len: 0.55 },
+      { y: 1.34, yaw: 1.15, pitch: -0.02, len: 0.48 },
+      { y: 1.38, yaw: 4.18, pitch: -0.04, len: 0.48 },
+      { y: 1.48, yaw: 2.65, pitch: -0.18, len: 0.38 },
+      { y: 1.52, yaw: 5.82, pitch: -0.22, len: 0.34 },
+    ];
+    branchSpecs.forEach((b) => {
+      const br = buildCompoundTomatoBranch(b.len, stemMat, leafMat, leafYoungMat);
+      br.position.set(0, b.y, 0);
+      br.rotation.set(b.pitch, b.yaw, 0);
+      tCanopy.add(br);
+    });
     const tFruits = new THREE.Group();
     const tf1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), berryMat);
-    tf1.position.set(-0.22, 1.2, 0.18);
+    tf1.position.set(-0.22, 1.18, 0.22);
     const tf2 = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 14), berryMat);
-    tf2.position.set(0.22, 1.32, 0.14);
+    tf2.position.set(0.22, 1.28, 0.18);
     tFruits.add(tf1, tf2);
     tCanopy.add(tFruits);
     tomatoGroup.add(tCanopy);
 
-    // Dashed old soil line marker for Step 4
-    const oldSoilLine = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.018, 0.02),
-      new THREE.MeshBasicMaterial({ color: '#FFFFFF' })
+    // Cutaway depth marker: crisp white ring separating OLD nursery rootball vs NEW buried stem roots + vertical depth ruler!
+    const oldSoilLine = new THREE.Group();
+    const oldRootRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.26, 0.011, 8, 28),
+      new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.9 })
     );
-    oldSoilLine.position.set(0, 0.56, 0.42);
+    oldRootRing.rotation.x = Math.PI / 2;
+    oldRootRing.scale.set(1.06, 0.78, 1.0);
+    oldRootRing.position.set(0, 0.42, 0.06);
+    oldSoilLine.add(oldRootRing);
+
+    const rulerMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.94 });
+    const rulerStem = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.5, 0.016), rulerMat);
+    rulerStem.position.set(-0.4, 0.67, 0.16);
+    const rulerTopCap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.016, 0.016), rulerMat);
+    rulerTopCap.position.set(-0.4, 0.92, 0.16);
+    const rulerBotCap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.016, 0.016), rulerMat);
+    rulerBotCap.position.set(-0.4, 0.42, 0.16);
+    const rulerMidTick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.013, 0.016), rulerMat);
+    rulerMidTick.position.set(-0.37, 0.67, 0.16);
+    oldSoilLine.add(rulerStem, rulerTopCap, rulerBotCap, rulerMidTick);
     potRig.add(oldSoilLine);
 
     // Bamboo stake & figure-8 tie
@@ -1822,7 +2229,11 @@ export function PottingBench3DStage({
     const basilGroup = new THREE.Group();
     const basilStemMat = new THREE.MeshStandardMaterial({ color: '#397B35', roughness: 0.58 });
     const basilLeafMat = new THREE.MeshPhysicalMaterial({
-      color: '#439741',
+      map: leafTexCache.broad.map,
+      bumpMap: leafTexCache.broad.bumpMap,
+      bumpScale: 0.025,
+      alphaMap: leafTexCache.broad.alphaMap,
+      alphaTest: 0.46,
       roughness: 0.34,
       clearcoat: 0.28,
       clearcoatRoughness: 0.42,
@@ -1877,7 +2288,15 @@ export function PottingBench3DStage({
     // ==================== 9. CARROT MODEL ====================
     const carrotGroup = new THREE.Group();
     const carrotMat = new THREE.MeshStandardMaterial({ color: '#E36C1C', roughness: 0.58 });
-    const carrotTopMat = new THREE.MeshStandardMaterial({ color: '#4E9441', roughness: 0.72, side: THREE.DoubleSide });
+    const carrotTopMat = new THREE.MeshStandardMaterial({
+      map: leafTexCache.carrot.map,
+      bumpMap: leafTexCache.carrot.bumpMap,
+      bumpScale: 0.02,
+      alphaMap: leafTexCache.carrot.alphaMap,
+      alphaTest: 0.46,
+      roughness: 0.72,
+      side: THREE.DoubleSide,
+    });
     const carrotEntries: THREE.Group[] = [];
     const carrotGeo = new THREE.ConeGeometry(0.115, 0.74, 14);
     const carrotPositions = [
@@ -2052,16 +2471,41 @@ export function PottingBench3DStage({
     });
     potRig.add(dropsGroup);
 
+    // Tumbling 3D potting-mix & white perlite particles poured from the wooden scoop during "Add base layer"!
+    const pourSoilGroup = new THREE.Group();
+    const pourSoilGeo = new THREE.DodecahedronGeometry(0.036, 0);
+    const pourSoilItems = Array.from({ length: 42 }, (_, i) => {
+      const mat = i % 5 === 0 ? crumbPerliteMat : crumbSoilMat;
+      const m = new THREE.Mesh(pourSoilGeo, mat);
+      m.castShadow = !isSoftwareGl;
+      m.visible = false;
+      pourSoilGroup.add(m);
+      return {
+        mesh: m,
+        offset: (i / 42) + ((i * 13) % 7) * 0.015,
+        speed: 1.55 + (i % 4) * 0.18,
+        spreadX: ((i * 29) % 100) / 100 * 0.22 - 0.11,
+        spreadZ: ((i * 47) % 100) / 100 * 0.22 - 0.11,
+        spinSpeed: 3.5 + (i % 5) * 1.1,
+        scale: 0.65 + (i % 4) * 0.24,
+      };
+    });
+    scene.add(pourSoilGroup);
+
     // Animation loop
     let rafId = 0;
     let disposed = false;
     let didSignalReady = false;
     let lastTime = performance.now();
     let elapsed = 0;
+    let pourCycleTime = 0;
+    let curSoilFillY = 0.08;
+    let lastPourStepKey = '';
     let lastResetToken = resetReqRef.current;
     let lastLessonForPacket: LessonId = propsRef.current.lessonId;
     const _vec = new THREE.Vector3();
     const _dropPt = new THREE.Vector3();
+    const _scoopGoalPos = new THREE.Vector3();
 
     const projectHotspots = () => {
       const cur = propsRef.current;
@@ -2223,10 +2667,10 @@ export function PottingBench3DStage({
             (id === 'basil' && s === 4))) ||
         (isSim && (simState?.watering === 'base_deep' || simState?.watering === 'daily_heavy'));
 
-      const targetCanX = isPouring ? -2.06 : -2.15;
-      const targetCanY = isPouring ? 1.12 + Math.sin(elapsed * 2.2) * 0.022 : 0.0;
-      const targetCanZ = isPouring ? 0.08 : -0.58;
-      const targetCanRotZ = isPouring ? -0.45 + Math.sin(elapsed * 1.6) * 0.014 : 0.0;
+      const targetCanX = isPouring ? -2.02 : -2.15;
+      const targetCanY = isPouring ? 1.24 + Math.sin(elapsed * 2.2) * 0.022 : 0.0;
+      const targetCanZ = isPouring ? 0.06 : -0.58;
+      const targetCanRotZ = isPouring ? -0.52 + Math.sin(elapsed * 1.6) * 0.014 : 0.0;
       canRig.position.x = THREE.MathUtils.damp(canRig.position.x, targetCanX, 4.5, dt);
       canRig.position.y = THREE.MathUtils.damp(canRig.position.y, targetCanY, 4.5, dt);
       canRig.position.z = THREE.MathUtils.damp(canRig.position.z, targetCanZ, 4.5, dt);
@@ -2274,10 +2718,10 @@ export function PottingBench3DStage({
       }
       posAttr.needsUpdate = true;
 
-      // Switch full solid pot vs cutaway cross-section just like screenshots!
+      // Switch full solid pot vs cutaway cross-section matching pb1-pb9!
       const useFullPot =
         !isSim &&
-        ((id === 'tomatoes' && (s === 4 || s === 5 || s === 6 || s === 2)) ||
+        ((id === 'tomatoes' && (s === 0 || s === 2 || s === 4 || s === 5 || s === 6)) ||
           (id === 'strawberries' && (s === 5 || s === 6)) ||
           (id === 'peppers' && (s === 4 || s === 5)) ||
           (id === 'basil' && s >= 4));
@@ -2333,9 +2777,104 @@ export function PottingBench3DStage({
         soilFillMat.needsUpdate = true;
       }
 
-      // Soil height & solid cap toggle
-      let soilTargetH = 0.94;
-      let soilScaleXZ = 1.0;
+      // Exact inner pot geometry parameters matching buildCutawayPot() so soil never overhangs or looks hollow!
+      const potGeom = useTray
+        ? { innerBotR: 1.155, innerTopR: 1.315, yBot: 0.065, yTopMax: 0.44 }
+        : useWide
+        ? { innerBotR: 0.8, innerTopR: 1.07, yBot: 0.08, yTopMax: 1.0 }
+        : useClear
+        ? { innerBotR: 0.615, innerTopR: 0.835, yBot: 0.045, yTopMax: 1.22 }
+        : { innerBotR: 0.6, innerTopR: 0.84, yBot: 0.08, yTopMax: 1.24 };
+
+      // Animate empty-pot -> wooden scoop lifts -> pours soil particles -> base layer gradually fills!
+      const isPourBaseStep =
+        !isSim &&
+        !useJar &&
+        ((id === 'tomatoes' && s === 1) ||
+          (id === 'peppers' && s === 1) ||
+          (id === 'carrots' && s === 1));
+      const pourStepKey = `${id}-${isSim ? 'sim' : s}`;
+      if (pourStepKey !== lastPourStepKey) {
+        lastPourStepKey = pourStepKey;
+        if (isPourBaseStep) {
+          pourCycleTime = 0;
+          curSoilFillY = potGeom.yBot; // start completely empty!
+        }
+      }
+
+      let pourFillOverride: number | null = null;
+      let isScoopPouringActive = false;
+      if (isPourBaseStep) {
+        const cycleDur = 6.8;
+        pourCycleTime = (pourCycleTime + dt) % cycleDur;
+        const t = pourCycleTime;
+
+        if (t < 0.5) {
+          // 1) Start completely empty showing terracotta floor & drainage hole
+          pourFillOverride = potGeom.yBot;
+          _scoopGoalPos.copy(scoopHomePos);
+          scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, scoopHomeRot.x, 6, dt);
+          scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, scoopHomeRot.y, 6, dt);
+          scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, scoopHomeRot.z, 6, dt);
+          scoopSoil.scale.set(1.32, 0.62, 0.74);
+        } else if (t < 1.15) {
+          // 2) Scoop lifts from cream bowl & arcs over empty pot
+          const u = (t - 0.5) / 0.65;
+          const ease = u * u * (3 - 2 * u);
+          _scoopGoalPos.lerpVectors(scoopHomePos, new THREE.Vector3(0.42, 1.82, 0.08), ease);
+          _scoopGoalPos.y += Math.sin(ease * Math.PI) * 0.25;
+          scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, 0.05, 6, dt);
+          scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, 0.0, 6, dt);
+          scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, 0.22, 6, dt);
+          pourFillOverride = potGeom.yBot;
+        } else if (t < 3.45) {
+          // 3) Tilts downward and shakes slightly while pouring soil clods & perlite into empty pot!
+          isScoopPouringActive = true;
+          const u = (t - 1.15) / 2.3;
+          const smooth = u * u * (3 - 2 * u);
+          _scoopGoalPos.set(
+            0.34 + Math.sin(elapsed * 5.2) * 0.04,
+            1.78 + Math.sin(elapsed * 9.5) * 0.025,
+            0.08
+          );
+          scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, 0.08, 8, dt);
+          scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, 0.0, 8, dt);
+          scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, 0.72 + Math.sin(elapsed * 8.0) * 0.05, 8, dt);
+          scoopSoil.scale.set(1.32, Math.max(0.18, 0.62 * (1 - u * 0.72)), 0.74);
+          pourFillOverride = potGeom.yBot + smooth * 0.28; // fills gently from empty to neat 28cm-equivalent base layer
+        } else if (t < 4.15) {
+          // 4) Returns smoothly to ceramic bowl while settled base layer remains inside pot
+          const u = (t - 3.45) / 0.7;
+          const ease = u * u * (3 - 2 * u);
+          _scoopGoalPos.lerpVectors(new THREE.Vector3(0.34, 1.78, 0.08), scoopHomePos, ease);
+          scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, scoopHomeRot.x, 6, dt);
+          scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, scoopHomeRot.y, 6, dt);
+          scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, scoopHomeRot.z, 6, dt);
+          pourFillOverride = potGeom.yBot + 0.28;
+        } else {
+          // 5) Hold briefly showing the clean, solid, settled base layer before softly replaying
+          _scoopGoalPos.copy(scoopHomePos);
+          scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, scoopHomeRot.x, 6, dt);
+          scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, scoopHomeRot.y, 6, dt);
+          scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, scoopHomeRot.z, 6, dt);
+          scoopSoil.scale.set(1.32, 0.62, 0.74);
+          pourFillOverride = potGeom.yBot + 0.28;
+        }
+        scoopRig.position.x = THREE.MathUtils.damp(scoopRig.position.x, _scoopGoalPos.x, 9, dt);
+        scoopRig.position.y = THREE.MathUtils.damp(scoopRig.position.y, _scoopGoalPos.y, 9, dt);
+        scoopRig.position.z = THREE.MathUtils.damp(scoopRig.position.z, _scoopGoalPos.z, 9, dt);
+      } else {
+        scoopRig.position.x = THREE.MathUtils.damp(scoopRig.position.x, scoopHomePos.x, 5, dt);
+        scoopRig.position.y = THREE.MathUtils.damp(scoopRig.position.y, scoopHomePos.y, 5, dt);
+        scoopRig.position.z = THREE.MathUtils.damp(scoopRig.position.z, scoopHomePos.z, 5, dt);
+        scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, scoopHomeRot.x, 5, dt);
+        scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, scoopHomeRot.y, 5, dt);
+        scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, scoopHomeRot.z, 5, dt);
+        scoopSoil.scale.set(1.32, 0.62, 0.74);
+      }
+
+      // Soil height strictly inside pot inner dimensions
+      let targetFillY = potGeom.yBot + (potGeom.yTopMax - potGeom.yBot) * 0.78;
       if (
         useJar ||
         (!isSim && id === 'tomatoes' && s === 0) ||
@@ -2343,30 +2882,61 @@ export function PottingBench3DStage({
         (!isSim && id === 'peppers' && s === 0) ||
         (!isSim && id === 'carrots' && s === 0)
       ) {
-        soilTargetH = 0.001;
+        targetFillY = potGeom.yBot;
+      } else if (pourFillOverride !== null) {
+        targetFillY = pourFillOverride;
       } else if (useTray) {
-        soilTargetH = 0.34;
-        soilScaleXZ = 1.48;
+        targetFillY = potGeom.yTopMax - 0.06;
       } else if (useWide) {
-        soilTargetH = isSim ? 0.78 : s === 2 ? 0.56 : 0.78;
-        soilScaleXZ = 1.24;
-      } else if (!isSim && id === 'tomatoes' && s === 1) {
-        soilTargetH = 0.28;
+        targetFillY = isSim ? potGeom.yTopMax - 0.14 : s === 2 ? potGeom.yBot + 0.48 : potGeom.yTopMax - 0.14;
       } else if (!isSim && id === 'tomatoes' && s === 2) {
-        soilTargetH = 0.28;
+        targetFillY = potGeom.yBot + 0.28;
       } else if (!isSim && id === 'tomatoes' && s === 3) {
-        soilTargetH = 0.88;
+        targetFillY = potGeom.yTopMax - 0.24; // room for top-up + visible buried stem & distinct rootball!
       } else if (!isSim && id === 'tomatoes' && s >= 4) {
-        soilTargetH = 1.02;
+        targetFillY = potGeom.yTopMax - 0.1; // clean 2 cm watering space below rim
       }
 
-      soilGroup.visible = soilTargetH > 0.05 && !useJar;
-      soilCapPlane.visible = !useFullPot;
-      soilTopDiskFull.visible = useFullPot || soilTargetH > 0.2;
-      const curSoilH = THREE.MathUtils.damp(soilGroup.scale.y, soilTargetH, 6, dt);
-      soilGroup.scale.set(soilScaleXZ, curSoilH, soilScaleXZ);
-      soilGroup.position.y = 0.08 + curSoilH * 0.5;
+      if (isPourBaseStep) {
+        curSoilFillY = THREE.MathUtils.damp(curSoilFillY, targetFillY, 8, dt);
+      } else {
+        curSoilFillY = THREE.MathUtils.damp(curSoilFillY, targetFillY, 6, dt);
+      }
 
+      const showSoil = !useJar && curSoilFillY > potGeom.yBot + 0.015;
+      solidSoilWedge.group.visible = showSoil;
+      if (showSoil) {
+        solidSoilWedge.update({
+          innerBotR: potGeom.innerBotR,
+          innerTopR: potGeom.innerTopR,
+          yBot: potGeom.yBot,
+          yTopMax: potGeom.yTopMax,
+          fillY: curSoilFillY,
+          isFull: useFullPot,
+          moundAmp: isPourBaseStep ? 0.042 : 0.022,
+        });
+      }
+
+      // Animate pouring potting-mix clods & perlite grains cascading from scoop lip into the pot!
+      const soilSurfaceWorldY = (raiseFeet ? basePotY + 0.12 : basePotY) + curSoilFillY;
+      for (let i = 0; i < pourSoilItems.length; i++) {
+        const p = pourSoilItems[i];
+        p.mesh.visible = isScoopPouringActive;
+        if (isScoopPouringActive) {
+          const tFall = (p.offset + elapsed * p.speed) % 1;
+          const startX = scoopRig.position.x - 0.26;
+          const startY = scoopRig.position.y - 0.12;
+          const startZ = scoopRig.position.z;
+          const py = THREE.MathUtils.lerp(startY, soilSurfaceWorldY + 0.02, tFall * tFall);
+          const px = startX + p.spreadX * tFall - tFall * 0.1;
+          const pz = startZ + p.spreadZ * tFall;
+          p.mesh.position.set(px, Math.max(soilSurfaceWorldY, py), pz);
+          p.mesh.rotation.set(elapsed * p.spinSpeed, elapsed * p.spinSpeed * 0.7, 0);
+          p.mesh.scale.setScalar(p.scale * (1 - tFall * 0.2));
+        }
+      }
+
+      waterlogPlane.visible = !useFullPot && !useJar && !useTray;
       waterlogBandMat.opacity = THREE.MathUtils.damp(
         waterlogBandMat.opacity,
         isSim && id !== 'avocado' && (simState?.potType === 'no_drainage' || simState?.watering === 'daily_heavy') ? 0.34 : 0,
@@ -2382,8 +2952,8 @@ export function PottingBench3DStage({
         : id === 'lavender' && s >= 3
         ? 'grit'
         : 'none';
-      mulchGroup.visible = mulchKind !== 'none' && !useJar;
-      mulchGroup.position.y = 0.08 + curSoilH + 0.01;
+      mulchGroup.visible = mulchKind !== 'none' && !useJar && showSoil;
+      mulchGroup.position.y = curSoilFillY + 0.02;
       const mMat = mulchKind === 'straw' ? mulchStrawMat : mulchKind === 'grit' ? mulchGritMat : mulchBarkMat;
       mulchPieces.forEach((mp) => {
         mp.material = mMat;
@@ -2414,19 +2984,22 @@ export function PottingBench3DStage({
         const targetX = inStarter ? 1.18 : 0.0;
         const targetZ = inStarter ? 0.28 : 0.0;
         const depth = isSim ? simState?.depthOffset ?? 0 : s >= 3 ? 3 : 0;
-        const targetY = inStarter ? 0.32 : THREE.MathUtils.clamp(0.76 - depth * 0.14, 0.28, 0.85);
+        const targetY = inStarter ? 0.32 : THREE.MathUtils.clamp(0.76 - depth * 0.125, 0.38, 0.85);
         tomatoGroup.position.x = THREE.MathUtils.damp(tomatoGroup.position.x, targetX, 6, dt);
         tomatoGroup.position.z = THREE.MathUtils.damp(tomatoGroup.position.z, targetZ, 6, dt);
         tomatoGroup.position.y = THREE.MathUtils.damp(tomatoGroup.position.y, targetY, 5, dt);
         tomatoGroup.rotation.z = THREE.MathUtils.damp(tomatoGroup.rotation.z, isWilting ? 0.18 : breeze, 4, dt);
         tomatoGroup.rotation.x = THREE.MathUtils.damp(tomatoGroup.rotation.x, breeze * 0.45, 4, dt);
         tLowerLeaves.visible = inStarter || (isSim && !simState?.prepDone);
+        // Show distinct nursery peat plug & contrasting old golden-tan roots vs fresh white adventitious roots!
+        const showCutawayRoots = (!isSim && s === 3) || (isSim && !useFullPot);
+        tNurseryPlug.visible = !inStarter && showCutawayRoots;
         const showAdvRoots = (!isSim && s === 3) || (isSim && (simState?.depthOffset ?? 0) >= 1 && !hasRot);
         tAdvRoots.visible = showAdvRoots;
-        const rootScaleGoal = showAdvRoots ? 1.0 + Math.sin(elapsed * 1.8) * 0.035 : 0.15;
+        const rootScaleGoal = showAdvRoots ? 1.0 + Math.sin(elapsed * 1.8) * 0.032 : 0.15;
         tAdvRoots.scale.setScalar(THREE.MathUtils.damp(tAdvRoots.scale.x, rootScaleGoal, 3.8, dt));
         tFruits.visible = isSim && simDays >= 15 && health === 'thriving';
-        tOldRoots.visible = !inStarter;
+        tOldRoots.visible = !inStarter && showCutawayRoots;
       }
 
       if (id === 'strawberries') {
@@ -2600,12 +3173,21 @@ export function PottingBench3DStage({
       clayTex.bumpMap.dispose();
       boardTex.dispose();
       linenTex.dispose();
+      wallTex.dispose();
       shadowTex.dispose();
+      solidSoilWedge.dispose();
       Object.values(seedTexMap).forEach((t) => t.dispose());
       Object.values(mediumTexCache).forEach((t) => {
         t.map.dispose();
         t.bumpMap.dispose();
       });
+      Object.values(leafTexCache).forEach((t) => {
+        t.map.dispose();
+        t.bumpMap.dispose();
+        t.alphaMap.dispose();
+      });
+      rootballTex.map.dispose();
+      rootballTex.bumpMap.dispose();
       envTarget.dispose();
       pmrem.dispose();
       renderer.dispose();

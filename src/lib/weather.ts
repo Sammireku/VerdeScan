@@ -21,6 +21,7 @@ export interface DailyForecastDay {
   uvIndexMax: number;
   condition: string;
   sceneMode: WeatherSceneMode;
+  windSpeedMax?: number;
 }
 
 export interface FullWeatherReport {
@@ -230,6 +231,7 @@ export function getDefaultWeatherReport(): FullWeatherReport {
       uvIndexMax: isRainDay ? 3 : 6,
       condition: isRainDay ? 'Rain Showers' : idx === 1 ? 'Partly Cloudy' : 'Sunny',
       sceneMode: isRainDay ? 'rain' : idx === 1 ? 'cloudy' : 'sunny',
+      windSpeedMax: isRainDay ? 22 : idx === 1 ? 16 : 12,
     };
   });
 
@@ -306,7 +308,7 @@ export async function fetchWeatherReportForCoords(
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
     `&hourly=temperature_2m,precipitation_probability,uv_index` +
-    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,wind_speed_10m_max` +
     `&forecast_days=5&timezone=auto`;
 
   try {
@@ -344,7 +346,8 @@ export async function fetchWeatherReportForCoords(
     const dailyDates: string[] = Array.isArray(data.daily?.time) ? data.daily.time : [];
     const daily: DailyForecastDay[] = dailyDates.slice(0, 5).map((dateStr, idx) => {
       const dCode = Number(data.daily?.weather_code?.[idx] ?? weatherCode);
-      const classified = classifyWeatherCode(dCode, windSpeed);
+      const dWind = Math.round(Number(data.daily?.wind_speed_10m_max?.[idx] ?? windSpeed));
+      const classified = classifyWeatherCode(dCode, dWind);
       return {
         date: dateStr,
         dayLabel: idx === 0 ? 'Today' : idx === 1 ? 'Tomorrow' : getDayLabel(dateStr, idx),
@@ -356,6 +359,7 @@ export async function fetchWeatherReportForCoords(
         uvIndexMax: Math.round(Number(data.daily?.uv_index_max?.[idx] ?? 5)),
         condition: classified.condition,
         sceneMode: classified.sceneMode,
+        windSpeedMax: dWind,
       };
     });
 
@@ -674,4 +678,73 @@ export function computeLeafWetnessRisk(
     preventionSteps,
   };
 }
+
+export interface ForecastSceneState {
+  sceneMode: WeatherSceneMode;
+  condition: string;
+  temperature: number;
+  windSpeedKmh: number;
+  rainMm: number;
+  rainProbability: number;
+  uvIndex: number;
+  weatherCode: number;
+  windDirectionDeg: number;
+  isRainbowAfterRain: boolean;
+  label: string;
+}
+
+/**
+ * Derives realistic 3D header weather animation parameters from either the live
+ * weather report (dayIndex === null) or any predicted day in `report.daily`.
+ */
+export function deriveForecastSceneState(
+  report: FullWeatherReport,
+  dayIndex: number | null
+): ForecastSceneState {
+  if (dayIndex === null || !report.daily[dayIndex]) {
+    const todayCode = report.daily[0]?.weatherCode ?? 0;
+    const postRainRainbow =
+      report.sceneMode !== 'rain' && report.rainChance >= 35 && report.rainChance <= 65;
+    return {
+      sceneMode: postRainRainbow ? 'rainbow' : report.sceneMode,
+      condition: report.condition,
+      temperature: report.temperature,
+      windSpeedKmh: report.windSpeed,
+      rainMm: report.rainExpectedMm,
+      rainProbability: report.rainChance,
+      uvIndex: report.uvIndex,
+      weatherCode: todayCode,
+      windDirectionDeg: report.windDirectionDeg,
+      isRainbowAfterRain: postRainRainbow,
+      label: 'Live now',
+    };
+  }
+
+  const day = report.daily[dayIndex];
+  const prevDay = dayIndex > 0 ? report.daily[dayIndex - 1] : undefined;
+  const isClearingAfterRain =
+    day.sceneMode !== 'rain' &&
+    Boolean(prevDay && (prevDay.sceneMode === 'rain' || prevDay.rainMm >= 3));
+  const isMixedSunShower =
+    day.sceneMode !== 'rain' && day.rainProbability >= 40 && day.rainProbability <= 70;
+  const showRainbow = isClearingAfterRain || isMixedSunShower;
+
+  const sceneMode: WeatherSceneMode = showRainbow ? 'rainbow' : day.sceneMode;
+  const midpointTemp = Math.round((day.tempMax + day.tempMin) / 2);
+
+  return {
+    sceneMode,
+    condition: isClearingAfterRain ? `${day.condition} · Rainbow` : day.condition,
+    temperature: dayIndex === 0 ? report.temperature : midpointTemp,
+    windSpeedKmh: day.windSpeedMax ?? report.windSpeed,
+    rainMm: day.rainMm,
+    rainProbability: day.rainProbability,
+    uvIndex: day.uvIndexMax,
+    weatherCode: day.weatherCode,
+    windDirectionDeg: (report.windDirectionDeg + dayIndex * 18) % 360,
+    isRainbowAfterRain: showRainbow,
+    label: day.dayLabel,
+  };
+}
+
 
