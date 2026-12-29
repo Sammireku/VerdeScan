@@ -644,8 +644,8 @@ export function HomeView({
           </button>
         </div>
 
-        {/* TEMPERATURE READOUT & LIVE FORECAST PREDICTION SIMULATOR */}
-        <div className="relative z-10 px-4 pt-3 max-w-md space-y-2">
+        {/* TEMPERATURE READOUT */}
+        <div className="relative z-10 px-4 pt-3 max-w-xs">
           <div>
             <div className="flex items-start leading-none text-[#19201D]">
               <span className="text-[46px] font-extrabold tracking-tight drop-shadow-[0_1px_4px_rgba(255,255,255,0.6)]">
@@ -667,150 +667,155 @@ export function HomeView({
                 : forecastScene.condition}
             </p>
           </div>
+        </div>
 
-          {!showManualPreview ? (
-            <div
-              role="group"
-              aria-label="Simulate predicted forecast weather in garden"
-              className="inline-flex items-center gap-0.5 bg-white/92 rounded-full p-1 shadow-md border border-black/5 max-w-full overflow-x-auto"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setSceneOverride(null);
-                  setIsAutoPlayingForecast((prev) => {
-                    const next = !prev;
-                    if (next && forecastSimIndex === null) {
-                      setForecastSimIndex(0);
-                    }
-                    return next;
-                  });
-                }}
-                title={isAutoPlayingForecast ? 'Pause forecast simulation' : 'Play 5-day forecast simulation'}
-                aria-label={isAutoPlayingForecast ? 'Pause forecast simulation' : 'Play 5-day forecast simulation'}
-                className={`w-8 h-8 min-h-[32px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                  isAutoPlayingForecast
-                    ? 'bg-[#1B663E] text-white shadow-xs'
-                    : 'bg-[#EEF5F0] text-[#1B663E] hover:bg-[#DCEBE1]'
-                }`}
+        {/* LIVE FORECAST PREDICTION SIMULATOR — docked right above the overlapping cream sheet */}
+        <div className="absolute bottom-10 inset-x-4 z-10 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto max-w-full">
+            {!showManualPreview ? (
+              <div
+                role="group"
+                aria-label="Simulate predicted forecast weather in garden"
+                className="inline-flex items-center gap-0.5 bg-white/92 rounded-full p-1 shadow-md border border-black/5 max-w-full overflow-x-auto"
               >
-                {isAutoPlayingForecast ? (
-                  <Pause className="w-3.5 h-3.5" />
-                ) : (
-                  <Play className="w-3.5 h-3.5 ml-0.5" />
-                )}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setSceneOverride(null);
+                    setIsAutoPlayingForecast((prev) => {
+                      const next = !prev;
+                      if (next && forecastSimIndex === null) {
+                        setForecastSimIndex(0);
+                      }
+                      return next;
+                    });
+                  }}
+                  title={isAutoPlayingForecast ? 'Pause forecast simulation' : 'Play 5-day forecast simulation'}
+                  aria-label={isAutoPlayingForecast ? 'Pause forecast simulation' : 'Play 5-day forecast simulation'}
+                  className={`w-8 h-8 min-h-[32px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                    isAutoPlayingForecast
+                      ? 'bg-[#1B663E] text-white shadow-xs'
+                      : 'bg-[#EEF5F0] text-[#1B663E] hover:bg-[#DCEBE1]'
+                  }`}
+                >
+                  {isAutoPlayingForecast ? (
+                    <Pause className="w-3.5 h-3.5" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 ml-0.5" />
+                  )}
+                </button>
 
-              {weather.daily.map((day, idx) => {
-                const isSelected = !sceneOverride && (forecastSimIndex === idx || (forecastSimIndex === null && idx === 0));
-                const shortDay =
-                  idx === 0
-                    ? 'Now'
-                    : idx === 1
-                    ? 'Tom'
-                    : day.dayLabel.slice(0, 3);
-                const prevDay = idx > 0 ? weather.daily[idx - 1] : undefined;
-                const isRainbowDay =
-                  day.sceneMode !== 'rain' &&
-                  Boolean(
-                    (prevDay && (prevDay.sceneMode === 'rain' || prevDay.rainMm >= 3)) ||
-                      (day.rainProbability >= 40 && day.rainProbability <= 70)
+                {weather.daily.map((day, idx) => {
+                  const isSelected = !sceneOverride && (forecastSimIndex === idx || (forecastSimIndex === null && idx === 0));
+                  const shortDay =
+                    idx === 0
+                      ? 'Now'
+                      : idx === 1
+                      ? 'Tom'
+                      : day.dayLabel.slice(0, 3);
+                  const prevDay = idx > 0 ? weather.daily[idx - 1] : undefined;
+                  const isRainbowDay =
+                    day.sceneMode !== 'rain' &&
+                    Boolean(
+                      (prevDay && (prevDay.sceneMode === 'rain' || prevDay.rainMm >= 3)) ||
+                        (day.rainProbability >= 40 && day.rainProbability <= 70)
+                    );
+                  const DayIcon =
+                    day.weatherCode >= 95
+                      ? CloudLightning
+                      : day.sceneMode === 'rain'
+                      ? CloudRain
+                      : isRainbowDay
+                      ? Rainbow
+                      : day.sceneMode === 'windy'
+                      ? Wind
+                      : day.sceneMode === 'cloudy'
+                      ? Cloud
+                      : Sun;
+
+                  return (
+                    <button
+                      key={day.date}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setSceneOverride(null);
+                        setIsAutoPlayingForecast(false);
+                        setForecastSimIndex(idx === 0 && forecastSimIndex === 0 ? null : idx);
+                      }}
+                      title={`Simulate ${day.dayLabel}: ${day.condition} (${day.rainProbability}% rain)`}
+                      aria-label={`Simulate ${day.dayLabel} forecast: ${day.condition}`}
+                      className={`px-2 h-8 min-h-[32px] rounded-full flex items-center gap-1 text-[11px] font-bold shrink-0 transition-colors ${
+                        isSelected
+                          ? 'bg-[#1B663E] text-white shadow-xs'
+                          : 'text-[#374151] hover:bg-stone-100'
+                      }`}
+                    >
+                      <DayIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{shortDay}</span>
+                    </button>
                   );
-                const DayIcon =
-                  day.weatherCode >= 95
-                    ? CloudLightning
-                    : day.sceneMode === 'rain'
-                    ? CloudRain
-                    : isRainbowDay
-                    ? Rainbow
-                    : day.sceneMode === 'windy'
-                    ? Wind
-                    : day.sceneMode === 'cloudy'
-                    ? Cloud
-                    : Sun;
+                })}
 
-                return (
-                  <button
-                    key={day.date}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setSceneOverride(null);
-                      setIsAutoPlayingForecast(false);
-                      setForecastSimIndex(idx === 0 && forecastSimIndex === 0 ? null : idx);
-                    }}
-                    title={`Simulate ${day.dayLabel}: ${day.condition} (${day.rainProbability}% rain)`}
-                    aria-label={`Simulate ${day.dayLabel} forecast: ${day.condition}`}
-                    className={`px-2 h-8 min-h-[32px] rounded-full flex items-center gap-1 text-[11px] font-bold shrink-0 transition-colors ${
-                      isSelected
-                        ? 'bg-[#1B663E] text-white shadow-xs'
-                        : 'text-[#374151] hover:bg-stone-100'
-                    }`}
-                  >
-                    <DayIcon className="w-3.5 h-3.5 shrink-0" />
-                    <span>{shortDay}</span>
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setIsAutoPlayingForecast(false);
-                  setShowManualPreview(true);
-                }}
-                title="Switch to manual weather preview"
-                aria-label="Switch to manual weather preview"
-                className="w-8 h-8 min-h-[32px] rounded-full flex items-center justify-center shrink-0 text-[#6B7280] hover:bg-stone-100 transition-colors"
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setIsAutoPlayingForecast(false);
+                    setShowManualPreview(true);
+                  }}
+                  title="Switch to manual weather preview"
+                  aria-label="Switch to manual weather preview"
+                  className="w-8 h-8 min-h-[32px] rounded-full flex items-center justify-center shrink-0 text-[#6B7280] hover:bg-stone-100 transition-colors"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div
+                role="group"
+                aria-label="Preview weather animation in garden"
+                className="inline-flex items-center gap-0.5 bg-white/92 rounded-full p-1 shadow-md border border-black/5"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div
-              role="group"
-              aria-label="Preview weather animation in garden"
-              className="inline-flex items-center gap-0.5 bg-white/92 rounded-full p-1 shadow-md border border-black/5"
-            >
-              {weatherModes.map((item) => {
-                const isSelected = activeSceneMode === item.mode;
-                return (
-                  <button
-                    key={item.mode}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setSceneOverride(item.mode === forecastScene.sceneMode && !sceneOverride ? null : item.mode);
-                    }}
-                    title={item.label}
-                    aria-label={item.label}
-                    className={`w-9 h-9 min-h-[36px] rounded-full flex items-center justify-center transition-colors ${
-                      isSelected
-                        ? 'bg-[#1B663E] text-white shadow-xs'
-                        : 'text-[#4B5563] hover:bg-stone-100'
-                    }`}
-                  >
-                    {item.icon}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setSceneOverride(null);
-                  setShowManualPreview(false);
-                }}
-                title="Return to forecast simulation"
-                aria-label="Return to forecast simulation"
-                className="px-2.5 h-9 min-h-[36px] rounded-full text-[11px] font-bold text-[#1B663E] hover:bg-[#EEF5F0] transition-colors"
-              >
-                Forecast
-              </button>
-            </div>
-          )}
+                {weatherModes.map((item) => {
+                  const isSelected = activeSceneMode === item.mode;
+                  return (
+                    <button
+                      key={item.mode}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setSceneOverride(item.mode === forecastScene.sceneMode && !sceneOverride ? null : item.mode);
+                      }}
+                      title={item.label}
+                      aria-label={item.label}
+                      className={`w-9 h-9 min-h-[36px] rounded-full flex items-center justify-center transition-colors ${
+                        isSelected
+                          ? 'bg-[#1B663E] text-white shadow-xs'
+                          : 'text-[#4B5563] hover:bg-stone-100'
+                      }`}
+                    >
+                      {item.icon}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setSceneOverride(null);
+                    setShowManualPreview(false);
+                  }}
+                  title="Return to forecast simulation"
+                  aria-label="Return to forecast simulation"
+                  className="px-2.5 h-9 min-h-[36px] rounded-full text-[11px] font-bold text-[#1B663E] hover:bg-[#EEF5F0] transition-colors"
+                >
+                  Forecast
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
