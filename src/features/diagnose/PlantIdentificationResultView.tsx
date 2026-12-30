@@ -1,6 +1,6 @@
 // T-085: Plant Species, Growing Tips & Disease Check View
 // Shown after selecting a matched plant from the camera floating card or HomeView Recently Identified.
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Sprout,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   Droplets,
   Layers,
   ShieldAlert,
+  AlertTriangle,
   Volume2,
   VolumeX,
   Plus,
@@ -25,6 +26,8 @@ import { addGardenPlant, saveCustomCrop } from '../../lib/garden';
 import { getCloseMatchCandidates } from '../../lib/plant-identification';
 import { useVoiceDictation } from '../../lib/speech';
 import { triggerHaptic } from '../../lib/haptics';
+import { CompanionMatrixCard } from '../../components/CompanionMatrixCard';
+import { RecoveryTimelineCard } from '../garden/RecoveryTimelineCard';
 
 export interface PlantIdentificationResultViewProps {
   result: PlantIdentificationResult;
@@ -50,6 +53,143 @@ const STAGES: Array<{
   { id: 'fruiting', label: 'Fruiting', sublabel: 'Pod / Berry Sizing', icon: '🍅' },
   { id: 'mature', label: 'Mature', sublabel: 'Adult / Harvest Ready', icon: '🌳' },
 ];
+
+type ConcernSeverity = 'low' | 'moderate' | 'high';
+
+interface DetectedConcernViewItem {
+  name: string;
+  severity: ConcernSeverity;
+  symptoms: string;
+  organicFixes: string[];
+  preventionTip?: string;
+}
+
+const LOCAL_CONCERN_RULES: Array<{
+  keywords: string[];
+  concern: DetectedConcernViewItem;
+}> = [
+  {
+    keywords: ['brown spot', 'yellow ring', 'halo', 'blight', 'lesion', 'dark spot', 'alternaria', 'leaf spot'],
+    concern: {
+      name: 'Possible Fungal Leaf Spot / Early Blight',
+      severity: 'high',
+      symptoms: 'Brown or dark spots often surrounded by yellowing halos on older foliage.',
+      organicFixes: [
+        'Snip off affected lower leaves with clean sanitized scissors and discard away from compost.',
+        'Switch to morning root-zone watering so foliage stays completely dry.',
+        'Add a thin layer of clean straw or leaf mulch to stop soil spores splashing onto leaves.',
+      ],
+      preventionTip: 'Space plants for brisk airflow and avoid overhead watering late in the day.',
+    },
+  },
+  {
+    keywords: ['powdery', 'white dust', 'white film', 'mildew', 'chalky'],
+    concern: {
+      name: 'Powdery Mildew Risk',
+      severity: 'moderate',
+      symptoms: 'Dusty white or pale gray coating across upper leaf surfaces.',
+      organicFixes: [
+        'Remove heavily coated leaves to halt spore spread to young shoots.',
+        'Thin crowded inner stems to boost morning sun penetration and air circulation.',
+        'Water at the soil base in early morning rather than wetting the canopy.',
+      ],
+      preventionTip: 'Keep plants in full recommended light and avoid excessive high-nitrogen feeding.',
+    },
+  },
+  {
+    keywords: ['pest', 'insect', 'aphid', 'whitefly', 'mite', 'bug', 'sticky', 'webbing', 'chewed'],
+    concern: {
+      name: 'Sap-Sucking or Chewing Pests',
+      severity: 'moderate',
+      symptoms: 'Visible tiny insects, honeydew sheen, fine webbing, or chewed leaf edges.',
+      organicFixes: [
+        'Rinse leaf undersides firmly with a gentle stream of plain water to dislodge pests.',
+        'Wipe soft stems and undersides with a damp cloth or soft brush to remove clustered insects.',
+        'Encourage beneficial predators such as ladybugs, lacewings, and hoverflies nearby.',
+      ],
+      preventionTip: 'Inspect new growth and leaf undersides twice weekly before colonies expand.',
+    },
+  },
+  {
+    keywords: ['curl', 'distort', 'crinkl', 'twist', 'mosaic'],
+    concern: {
+      name: 'Leaf Curl or Viral / Pest Stress',
+      severity: 'moderate',
+      symptoms: 'Curled, cupped, or distorted new leaves that may slow shoot growth.',
+      organicFixes: [
+        'Check undersides of curled leaves for hidden aphids, mites, or thrips and rinse gently.',
+        'Verify watering cadence — both bone-dry heat stress and waterlogging curl foliage.',
+        'Shade temporarily during harsh midday heatwaves if leaves curl upward to conserve moisture.',
+      ],
+      preventionTip: 'Keep tools sanitized between plants and remove severely stunted shoots if viral patterns spread.',
+    },
+  },
+  {
+    keywords: ['wilt', 'droop', 'floppy', 'limp', 'root rot', 'soggy', 'damp'],
+    concern: {
+      name: 'Wilting / Root Moisture Stress',
+      severity: 'high',
+      symptoms: 'Drooping stems or midday collapse caused by dry soil, poor drainage, or root stress.',
+      organicFixes: [
+        'Check soil 3 cm down: soak deeply at the base if dry, or pause watering if soggy.',
+        'Confirm container drainage holes run completely clear and empty any standing saucer water.',
+        'If roots smell sour or look mushy, gently move into fresh, airy compost with better drainage.',
+      ],
+      preventionTip: 'Water deeply only when the top few centimetres feel dry to the touch.',
+    },
+  },
+  {
+    keywords: ['yellow', 'chloros', 'pale', 'nitrogen'],
+    concern: {
+      name: 'Yellowing Lower Leaves (Chlorosis)',
+      severity: 'low',
+      symptoms: 'Lower foliage turning pale yellow while new growth stays lighter green.',
+      organicFixes: [
+        'Trim spent, fully yellowed bottom leaves so the plant redirects energy upward.',
+        'Top-dress the soil surface with a modest layer of mature organic compost.',
+        'Double-check watering rhythm since overwatering mimics nutrient deficiency closely.',
+      ],
+      preventionTip: 'Keep soil evenly moist and lightly mulched so roots absorb nutrients steadily.',
+    },
+  },
+];
+
+function detectLocalConcerns(text: string): DetectedConcernViewItem[] {
+  const hay = text.toLowerCase();
+  if (!hay.trim()) return [];
+  const hits: DetectedConcernViewItem[] = [];
+  for (const rule of LOCAL_CONCERN_RULES) {
+    if (rule.keywords.some((kw) => hay.includes(kw))) {
+      hits.push(rule.concern);
+    }
+  }
+  return hits;
+}
+
+const SEVERITY_STYLES: Record<
+  ConcernSeverity,
+  {
+    card: string;
+    badge: string;
+    label: string;
+  }
+> = {
+  high: {
+    card: 'bg-[#FEF2F2] border-[#FECACA]',
+    badge: 'bg-[#DC2626] text-white',
+    label: 'High Priority',
+  },
+  moderate: {
+    card: 'bg-[#FFFBEB] border-[#FDE68A]',
+    badge: 'bg-[#D97706] text-white',
+    label: 'Moderate',
+  },
+  low: {
+    card: 'bg-[#F0FDF4] border-[#BBF7D0]',
+    badge: 'bg-[#2D6A4F] text-white',
+    label: 'Low',
+  },
+};
 
 export function PlantIdentificationResultView({
   result,
@@ -130,6 +270,53 @@ export function PlantIdentificationResultView({
   const resolvedCropId =
     result.suggestedCropId || result.commonName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
+  const detectedConcerns = useMemo<DetectedConcernViewItem[]>(() => {
+    const merged: DetectedConcernViewItem[] = [];
+    const seen = new Set<string>();
+    const addUnique = (item: DetectedConcernViewItem) => {
+      const key = item.name.trim().toLowerCase();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      merged.push(item);
+    };
+
+    if (Array.isArray(result.detectedConcerns)) {
+      for (const c of result.detectedConcerns) {
+        addUnique(c);
+      }
+    }
+
+    if (result.healthNotes) {
+      for (const c of detectLocalConcerns(result.healthNotes)) {
+        addUnique(c);
+      }
+    }
+
+    if (diseaseNotes.trim()) {
+      for (const c of detectLocalConcerns(diseaseNotes)) {
+        addUnique(c);
+      }
+    }
+
+    return merged;
+  }, [result.detectedConcerns, result.healthNotes, diseaseNotes]);
+
+  const hasHealthConcern =
+    detectedConcerns.length > 0 || result.healthAssessment !== 'healthy';
+
+  const topSeverity: ConcernSeverity = useMemo(() => {
+    if (detectedConcerns.some((c) => c.severity === 'high')) return 'high';
+    if (
+      detectedConcerns.some((c) => c.severity === 'moderate') ||
+      result.healthAssessment === 'stressed'
+    ) {
+      return 'moderate';
+    }
+    return 'low';
+  }, [detectedConcerns, result.healthAssessment]);
+
+  const primaryConcernName = detectedConcerns[0]?.name;
+
   return (
     <div className="space-y-4 pb-8 animate-in fade-in slide-in-from-bottom-2">
       {/* 1. HERO HEADER: SELECTED PLANT TAXONOMY & PHOTO THUMBNAIL */}
@@ -189,6 +376,165 @@ export function PlantIdentificationResultView({
           </p>
         )}
       </div>
+
+      {/* 1B. DETECTED CONCERNS & SUGGESTED ORGANIC FIXES */}
+      {hasHealthConcern && (
+        <div
+          className={`rounded-3xl p-5 border-2 shadow-sm space-y-3 ${
+            topSeverity === 'high'
+              ? 'bg-[#FEF2F2] border-[#FCA5A5]'
+              : topSeverity === 'moderate'
+              ? 'bg-[#FFFBEB] border-[#FCD34D]'
+              : 'bg-[#F6F8F5] border-[#BBF7D0]'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              <h3 className="text-xs font-black uppercase tracking-wider text-[#19201D] flex items-center gap-1.5">
+                {topSeverity === 'high' ? (
+                  <ShieldAlert className="w-4 h-4 text-[#DC2626]" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-[#D97706]" />
+                )}
+                <span>Detected Concerns &amp; Suggested Fixes</span>
+              </h3>
+              <p className="text-[11px] text-[#5E6D65]">
+                Organic-first care steps based on detected visual signs and your notes. Always follow product labels if using any approved garden input.
+              </p>
+            </div>
+            <span
+              className={`shrink-0 text-[10px] font-black uppercase tracking-wide px-2.5 py-1 rounded-full ${
+                SEVERITY_STYLES[topSeverity].badge
+              }`}
+            >
+              {detectedConcerns.length > 0
+                ? `${detectedConcerns.length} ${detectedConcerns.length === 1 ? 'Issue' : 'Issues'}`
+                : result.healthAssessment === 'stressed'
+                ? 'Stressed'
+                : 'Needs Care'}
+            </span>
+          </div>
+
+          {detectedConcerns.length > 0 ? (
+            <div className="space-y-2.5">
+              {detectedConcerns.map((concern) => {
+                const sevStyle = SEVERITY_STYLES[concern.severity] || SEVERITY_STYLES.moderate;
+                return (
+                  <div
+                    key={concern.name}
+                    className={`rounded-2xl p-3.5 border space-y-2 bg-white/90 ${sevStyle.card.split(' ')[1]}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs font-extrabold text-[#19201D] leading-snug">
+                        {concern.name}
+                      </p>
+                      <span
+                        className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${sevStyle.badge}`}
+                      >
+                        {sevStyle.label}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-[#5E6D65] leading-snug">
+                      {concern.symptoms}
+                    </p>
+
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-[#2D6A4F]">
+                        Suggested Fixes
+                      </p>
+                      <ul className="space-y-1">
+                        {concern.organicFixes.map((fix, idx) => (
+                          <li
+                            key={idx}
+                            className="flex items-start gap-2 text-xs text-[#19201D] leading-snug"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#2D6A4F] shrink-0 mt-0.5" />
+                            <span>{fix}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {concern.preventionTip && (
+                      <p className="text-[11px] text-[#5E6D65] bg-[#F6F8F5] px-2.5 py-1.5 rounded-xl border border-[#E6EBE4]">
+                        <span className="font-bold text-[#19201D]">Prevention: </span>
+                        {concern.preventionTip}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="bg-white/90 rounded-2xl p-3.5 border border-[#E6EBE4] space-y-1.5">
+              <p className="text-xs font-bold text-[#19201D]">
+                Possible plant stress detected
+              </p>
+              <p className="text-xs text-[#5E6D65] leading-snug">
+                {result.healthNotes ||
+                  'Run a full disease check on this photo or add symptom notes below to get targeted organic fixes.'}
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2 pt-0.5">
+            {hasCapturedPhoto && onDiagnoseWithCapturedPhoto ? (
+              <button
+                type="button"
+                disabled={isDiagnosingDisease}
+                onClick={() =>
+                  onDiagnoseWithCapturedPhoto(
+                    resolvedCropId,
+                    result.commonName,
+                    diseaseNotes.trim() || primaryConcernName || ''
+                  )
+                }
+                className="touch-target flex-1 py-2.5 px-3.5 rounded-2xl font-extrabold text-xs bg-[#1A3B29] hover:bg-[#12281C] disabled:bg-stone-300 text-white shadow-sm flex items-center justify-center gap-2 min-h-[44px] active:scale-[0.99] transition-all"
+              >
+                {isDiagnosingDisease ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-[#86EFAC]" />
+                    <span>Running Full Check...</span>
+                  </>
+                ) : (
+                  <>
+                    <Stethoscope className="w-4 h-4 text-[#86EFAC]" />
+                    <span>Run Full Photo Disease Check</span>
+                  </>
+                )}
+              </button>
+            ) : onScanForDisease ? (
+              <button
+                type="button"
+                onClick={() => onScanForDisease(resolvedCropId, result.commonName)}
+                className="touch-target flex-1 py-2.5 px-3.5 rounded-2xl font-extrabold text-xs bg-[#1A3B29] hover:bg-[#12281C] text-white shadow-sm flex items-center justify-center gap-2 min-h-[44px] active:scale-[0.99] transition-all"
+              >
+                <Camera className="w-4 h-4 text-[#86EFAC]" />
+                <span>Scan Affected Leaf Close-Up</span>
+              </button>
+            ) : null}
+
+            {onAskBotanist && (
+              <button
+                type="button"
+                onClick={() =>
+                  onAskBotanist(
+                    primaryConcernName
+                      ? `${result.commonName} (${primaryConcernName})`
+                      : result.commonName,
+                    result.growthStage
+                  )
+                }
+                className="touch-target py-2.5 px-3.5 rounded-2xl font-bold text-xs bg-white hover:bg-[#E8F5E9] text-[#2D6A4F] border border-[#A3D995] flex items-center justify-center gap-2 min-h-[44px] active:scale-[0.99] transition-all"
+              >
+                <Bot className="w-4 h-4" />
+                <span>Ask Botanist for Fix</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 2. ADDITIONAL INFORMATION & DISEASE SYMPTOMS INPUT (USER INPUT FOR DISEASE) */}
       <div className="bg-white rounded-3xl p-5 border-2 border-[#78C441]/35 shadow-sm space-y-3">
@@ -410,6 +756,34 @@ export function PlantIdentificationResultView({
           ))}
         </div>
       </div>
+
+      {/* 4B. COMPANION PLANTING COMPATIBILITY & PEST DETERRENCE */}
+      <CompanionMatrixCard
+        focusCrop={resolvedCropId || result.commonName}
+        onAddCompanion={(compId, compLabel) => {
+          saveCustomCrop(compLabel);
+          void addGardenPlant({
+            id: `plant-${Date.now()}-${compId}`,
+            cropId: compId,
+            nickname: `Companion ${compLabel}`,
+            location: 'bed',
+            sunExposure: 'full',
+            environment: 'Outdoor Garden',
+            plantingDate: new Date().toISOString().slice(0, 10),
+            currentStage: 'seedling',
+            createdAt: new Date().toISOString(),
+          });
+        }}
+      />
+
+      {/* 4C. PHOTO RECOVERY LOG (when a concern or stress is detected) */}
+      {hasHealthConcern && (
+        <RecoveryTimelineCard
+          plantId={resolvedCropId}
+          plantName={result.commonName}
+          defaultConcernName={primaryConcernName || ''}
+        />
+      )}
 
       {/* 5. OTHER CLOSE LEAF LOOK-ALIKES (>= 60%) */}
       {closeCandidates.length > 0 && (

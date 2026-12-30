@@ -48,6 +48,13 @@ export interface PlantIdentifyHandlerResult {
     };
     healthAssessment: 'healthy' | 'attention_needed' | 'stressed';
     healthNotes?: string;
+    detectedConcerns?: Array<{
+      name: string;
+      severity: 'low' | 'moderate' | 'high';
+      symptoms: string;
+      organicFixes: string[];
+      preventionTip?: string;
+    }>;
     suggestedCropId?: string;
     alternativeMatches?: PlantCandidateSummary[];
     closeMatches?: PlantCandidateSummary[];
@@ -56,6 +63,121 @@ export interface PlantIdentifyHandlerResult {
     isSeedling: boolean;
     timestamp: number;
   };
+}
+
+interface DetectedConcernItem {
+  name: string;
+  severity: 'low' | 'moderate' | 'high';
+  symptoms: string;
+  organicFixes: string[];
+  preventionTip?: string;
+}
+
+const ORGANIC_CONCERN_RULES: Array<{
+  keywords: string[];
+  concern: DetectedConcernItem;
+}> = [
+  {
+    keywords: ['brown spot', 'yellow ring', 'halo', 'blight', 'lesion', 'dark spot', 'alternaria', 'leaf spot'],
+    concern: {
+      name: 'Possible Fungal Leaf Spot / Early Blight',
+      severity: 'high',
+      symptoms: 'Brown or dark spots often surrounded by yellowing halos on older foliage.',
+      organicFixes: [
+        'Snip off affected lower leaves with clean sanitized scissors and discard away from compost.',
+        'Switch to morning root-zone watering so foliage stays completely dry.',
+        'Add a thin layer of clean straw or leaf mulch to stop soil spores splashing onto leaves.',
+      ],
+      preventionTip: 'Space plants for brisk airflow and avoid overhead watering late in the day.',
+    },
+  },
+  {
+    keywords: ['powdery', 'white dust', 'white film', 'mildew', 'chalky'],
+    concern: {
+      name: 'Powdery Mildew Risk',
+      severity: 'moderate',
+      symptoms: 'Dusty white or pale gray coating across upper leaf surfaces.',
+      organicFixes: [
+        'Remove heavily coated leaves to halt spore spread to young shoots.',
+        'Thin crowded inner stems to boost morning sun penetration and air circulation.',
+        'Water at the soil base in early morning rather than wetting the canopy.',
+      ],
+      preventionTip: 'Keep plants in full recommended light and avoid excessive high-nitrogen feeding.',
+    },
+  },
+  {
+    keywords: ['pest', 'insect', 'aphid', 'whitefly', 'mite', 'bug', 'sticky', 'webbing', 'chewed'],
+    concern: {
+      name: 'Sap-Sucking or Chewing Pests',
+      severity: 'moderate',
+      symptoms: 'Visible tiny insects, honeydew sheen, fine webbing, or chewed leaf edges.',
+      organicFixes: [
+        'Rinse leaf undersides firmly with a gentle stream of plain water to dislodge pests.',
+        'Wipe soft stems and undersides with a damp cloth or soft brush to remove clustered insects.',
+        'Encourage beneficial predators such as ladybugs, lacewings, and hoverflies nearby.',
+      ],
+      preventionTip: 'Inspect new growth and leaf undersides twice weekly before colonies expand.',
+    },
+  },
+  {
+    keywords: ['curl', 'distort', 'crinkl', 'twist', 'mosaic'],
+    concern: {
+      name: 'Leaf Curl or Viral / Pest Stress',
+      severity: 'moderate',
+      symptoms: 'Curled, cupped, or distorted new leaves that may slow shoot growth.',
+      organicFixes: [
+        'Check undersides of curled leaves for hidden aphids, mites, or thrips and rinse gently.',
+        'Verify watering cadence — both bone-dry heat stress and waterlogging curl foliage.',
+        'Shade temporarily during harsh midday heatwaves if leaves curl upward to conserve moisture.',
+      ],
+      preventionTip: 'Keep tools sanitized between plants and remove severely stunted shoots if viral patterns spread.',
+    },
+  },
+  {
+    keywords: ['wilt', 'droop', 'floppy', 'limp', 'root rot', 'soggy', 'damp'],
+    concern: {
+      name: 'Wilting / Root Moisture Stress',
+      severity: 'high',
+      symptoms: 'Drooping stems or midday collapse caused by dry soil, poor drainage, or root stress.',
+      organicFixes: [
+        'Check soil 3 cm down: soak deeply at the base if dry, or pause watering if soggy.',
+        'Confirm container drainage holes run completely clear and empty any standing saucer water.',
+        'If roots smell sour or look mushy, gently move into fresh, airy compost with better drainage.',
+      ],
+      preventionTip: 'Water deeply only when the top few centimetres feel dry to the touch.',
+    },
+  },
+  {
+    keywords: ['yellow', 'chloros', 'pale', 'nitrogen'],
+    concern: {
+      name: 'Yellowing Lower Leaves (Chlorosis)',
+      severity: 'low',
+      symptoms: 'Lower foliage turning pale yellow while new growth stays lighter green.',
+      organicFixes: [
+        'Trim spent, fully yellowed bottom leaves so the plant redirects energy upward.',
+        'Top-dress the soil surface with a modest layer of mature organic compost.',
+        'Double-check watering rhythm since overwatering mimics nutrient deficiency closely.',
+      ],
+      preventionTip: 'Keep soil evenly moist and lightly mulched so roots absorb nutrients steadily.',
+    },
+  },
+];
+
+function detectConcernsFromText(text: string): DetectedConcernItem[] {
+  const hay = text.toLowerCase();
+  const hits: DetectedConcernItem[] = [];
+  for (const rule of ORGANIC_CONCERN_RULES) {
+    if (rule.keywords.some((kw) => hay.includes(kw))) {
+      hits.push(rule.concern);
+    }
+  }
+  return hits;
+}
+
+function highestSeverityStatus(concerns: DetectedConcernItem[]): 'healthy' | 'attention_needed' | 'stressed' {
+  if (concerns.some((c) => c.severity === 'high')) return 'stressed';
+  if (concerns.length > 0) return 'attention_needed';
+  return 'healthy';
 }
 
 interface PlantCareTemplate {
@@ -451,6 +573,9 @@ export async function handlePlantIdentifyRequest(input: PlantIdentifyInput): Pro
           const resolvedGenus = top.genus || floraMeta?.genus;
           const resolvedRefImg = top.referenceImageUrl || floraMeta?.referenceImageUrl;
 
+          const pnConcerns = detectConcernsFromText(notes);
+          const pnStatus = highestSeverityStatus(pnConcerns);
+
           return {
             status: 'success',
             source: 'plantnet',
@@ -478,8 +603,12 @@ export async function handlePlantIdentifyRequest(input: PlantIdentifyInput): Pro
                 soilAndNutrition: 'Use well-draining, compost-amended organic potting mix or garden loam.',
                 stageWatchouts: 'Inspect leaf undersides weekly for aphids, spider mites, or fungal spotting.',
               },
-              healthAssessment: 'healthy',
-              healthNotes: 'Foliage scanned cleanly; review disease symptoms below if spots or wilting are visible.',
+              healthAssessment: pnStatus,
+              healthNotes:
+                pnConcerns.length > 0
+                  ? `Potential concern noted (${pnConcerns.map((c) => c.name).join(', ')}). Review suggested organic fixes below.`
+                  : 'Foliage scanned cleanly; review disease symptoms below if spots or wilting are visible.',
+              detectedConcerns: pnConcerns.length > 0 ? pnConcerns : undefined,
               suggestedCropId: top.suggestedCropId,
               alternativeMatches: allCandidates.slice(1, 5),
               closeMatches,
@@ -545,6 +674,15 @@ Output strictly valid JSON matching this schema:
   },
   "healthAssessment": "healthy" | "attention_needed" | "stressed",
   "healthNotes": "string",
+  "detectedConcerns": [
+    {
+      "name": "Possible disease, pest, or stress issue",
+      "severity": "low" | "moderate" | "high",
+      "symptoms": "Short visual symptom description",
+      "organicFixes": ["Organic/cultural fix 1 (no chemical dosing from memory)", "Organic/cultural fix 2"],
+      "preventionTip": "Short prevention advice"
+    }
+  ],
   "suggestedCropId": "string",
   "closeMatches": [
     { "commonName": "Primary Match", "scientificName": "Taxon", "family": "Family", "confidence": 0.88 }
@@ -596,12 +734,23 @@ Output strictly valid JSON matching this schema:
           0.58
         );
 
+        const gemFallbackConcerns = detectConcernsFromText(`${notes} ${parsed.healthNotes || ''}`);
+        const resolvedConcerns =
+          Array.isArray(parsed.detectedConcerns) && parsed.detectedConcerns.length > 0
+            ? parsed.detectedConcerns
+            : gemFallbackConcerns;
+
         return {
           status: 'success',
           source: 'gemini',
           result: {
             ...parsed,
             id: parsed.id || `pid-${Date.now()}`,
+            healthAssessment:
+              parsed.healthAssessment && parsed.healthAssessment !== 'healthy'
+                ? parsed.healthAssessment
+                : highestSeverityStatus(resolvedConcerns),
+            detectedConcerns: resolvedConcerns.length > 0 ? resolvedConcerns : undefined,
             closeMatches,
             source: 'gemini',
             timestamp: Date.now(),
@@ -723,6 +872,7 @@ Output strictly valid JSON matching this schema:
         const top = closeMatches[0];
         const careMatch = findInAppCareForSpecies(top.commonName, top.scientificName);
 
+        const flConcerns = detectConcernsFromText(notes);
         return {
           status: 'success',
           source: 'floraapi',
@@ -747,8 +897,12 @@ Output strictly valid JSON matching this schema:
               soilAndNutrition: 'Well-draining compost-amended loam.',
               stageWatchouts: 'Monitor leaf undersides regularly for pests and fungal spots.',
             },
-            healthAssessment: 'healthy',
-            healthNotes: 'Specimen classified from FloraAPI reference records.',
+            healthAssessment: highestSeverityStatus(flConcerns),
+            healthNotes:
+              flConcerns.length > 0
+                ? `Potential concern noted (${flConcerns.map((c) => c.name).join(', ')}). Review suggested organic fixes below.`
+                : 'Specimen classified from FloraAPI reference records.',
+            detectedConcerns: flConcerns.length > 0 ? flConcerns : undefined,
             suggestedCropId: top.suggestedCropId,
             alternativeMatches: floraSuggestions.slice(1, 4),
             closeMatches,
@@ -802,6 +956,8 @@ Output strictly valid JSON matching this schema:
   const matched =
     closeMatches.find((c) => c.suggestedCropId === careMatch.cropId) || closeMatches[0];
 
+  const dbConcerns = detectConcernsFromText(notes);
+
   return {
     status: 'fallback',
     source: 'in-app-db',
@@ -822,8 +978,12 @@ Output strictly valid JSON matching this schema:
         'Leaf margin and petiole venation cross-referenced with local flora keys',
       ],
       careRecommendations: careMatch.care,
-      healthAssessment: 'healthy',
-      healthNotes: 'In-app botanical baseline loaded cleanly; inspect leaves for stress signs.',
+      healthAssessment: highestSeverityStatus(dbConcerns),
+      healthNotes:
+        dbConcerns.length > 0
+          ? `Potential concern noted (${dbConcerns.map((c) => c.name).join(', ')}). Review suggested organic fixes below.`
+          : 'In-app botanical baseline loaded cleanly; inspect leaves for stress signs.',
+      detectedConcerns: dbConcerns.length > 0 ? dbConcerns : undefined,
       suggestedCropId: matched.suggestedCropId,
       alternativeMatches: closeMatches.slice(1),
       closeMatches,

@@ -26,10 +26,14 @@ import {
   addPlantMilestone,
   deletePlantMilestone,
   updatePlantStage,
+  addGardenPlant,
+  saveCustomCrop,
   subscribeGarden,
 } from '../../lib/garden';
 import { PlantGrowthTimeline } from './PlantGrowthTimeline';
 import { LogMilestoneModal } from './LogMilestoneModal';
+import { RecoveryTimelineCard } from './RecoveryTimelineCard';
+import { CompanionMatrixCard } from '../../components/CompanionMatrixCard';
 import { identifyPlantSpecies } from '../../lib/plant-identification';
 import { triggerHaptic } from '../../lib/haptics';
 
@@ -250,6 +254,31 @@ export function PlantDetailView({
         onLogMilestoneClick={() => setIsLogModalOpen(true)}
         onVerifyWithAi={handleVerifyWithAi}
         isAiAnalyzing={isAiAnalyzing}
+      />
+
+      {/* 3B. COMPANION PLANTING COMPATIBILITY & SEASONAL ROTATION */}
+      <CompanionMatrixCard
+        focusCrop={plant.cropId || plant.nickname || plant.cropVariety}
+        onAddCompanion={(compId, compLabel) => {
+          saveCustomCrop(compLabel);
+          void addGardenPlant({
+            id: `plant-${Date.now()}-${compId}`,
+            cropId: compId,
+            nickname: `Companion ${compLabel}`,
+            location: plant.location || 'bed',
+            sunExposure: plant.sunExposure || 'full',
+            environment: plant.environment || 'Outdoor Garden',
+            plantingDate: new Date().toISOString().slice(0, 10),
+            currentStage: 'seedling',
+            createdAt: new Date().toISOString(),
+          });
+        }}
+      />
+
+      {/* 3C. PHOTO RECOVERY TIMELINE & ORGANIC TREATMENT TRACKER */}
+      <RecoveryTimelineCard
+        plantId={plant.id}
+        plantName={plant.nickname || plant.cropId}
       />
 
       {/* 4. LONGITUDINAL GROWTH MILESTONES & PHOTO LOG */}

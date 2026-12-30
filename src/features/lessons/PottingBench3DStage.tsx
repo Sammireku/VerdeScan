@@ -118,8 +118,8 @@ function getCameraPreset(
       if (stepIndex === 2) return { pos: [0.68, 1.42, 4.15], target: [0.62, 0.92, 0.14] };
       // pb5: straight-on cutaway showing buried stem, old root ring, white adventitious roots & depth ruler!
       if (stepIndex === 3) return { pos: [0.06, 1.5, 4.72], target: [0, 0.88, 0] };
-      // pb1: warm hero solid terracotta pot topped 2 cm below rim
-      if (stepIndex === 4) return { pos: [0.12, 1.68, 5.12], target: [0, 1.0, 0] };
+      // pb1: elevated hero solid terracotta pot clearly showing soil pouring & topping up to 2 cm below rim
+      if (stepIndex === 4) return { pos: [0.14, 2.34, 4.92], target: [0, 0.94, 0] };
       // pb7-pb9: cream watering can lifted & tilted right over pot pouring sparkling water stream!
       if (stepIndex === 5) return { pos: [-0.14, 1.68, 5.38], target: [-0.22, 1.06, 0] };
       // pb6: clean hero shot with wooden bamboo stake & natural twine tie
@@ -190,14 +190,14 @@ function getHotspotAnchors(
       { pos: [-0.28, 0.24, 0.44], side: 'left' },
     ],
     'tomatoes-2': [
-      { pos: [1.04, 0.54, 0.36], side: 'left' },
-      { pos: [1.18, 0.78, 0.34], side: 'left' },
-      { pos: [1.22, 1.48, 0.3], side: 'right' },
+      { pos: [1.02, 0.72, 0.36], side: 'left' },
+      { pos: [1.14, 0.48, 0.36], side: 'right' },
+      { pos: [1.16, 1.54, 0.3], side: 'right' },
     ],
     'tomatoes-3': [
-      { pos: [-0.02, 1.18, 0.28], side: 'left' },
-      { pos: [0.12, 0.78, 0.36], side: 'right' },
-      { pos: [0.18, 0.48, 0.42], side: 'right' },
+      { pos: [-0.04, 1.2, 0.28], side: 'left' },
+      { pos: [0.18, 0.82, 0.36], side: 'right' },
+      { pos: [0.18, 0.42, 0.44], side: 'right' },
     ],
     'tomatoes-4': [
       { pos: [0.34, 1.18, 0.65], side: 'right' },
@@ -211,6 +211,11 @@ function getHotspotAnchors(
       { pos: [0.44, 1.82, 0.0], side: 'right' },
       { pos: [0.22, 1.56, 0.08], side: 'left' },
       { pos: [1.15, 2.32, -0.25], side: 'right' },
+    ],
+    'strawberries-4': [
+      { pos: [-0.14, 1.28, 0.24], side: 'left' },
+      { pos: [0.12, 0.94, 0.36], side: 'right' },
+      { pos: [0.16, 0.66, 0.4], side: 'right' },
     ],
     'strawberries-5': [
       { pos: [-0.34, 1.12, 0.22], side: 'right' },
@@ -309,11 +314,15 @@ function buildCutawayPot(options: {
 
   const outerPts = [
     new THREE.Vector2(includeDrainHole ? 0.14 : 0.0, 0),
-    new THREE.Vector2(botOuterR, 0),
-    new THREE.Vector2(topOuterR, height - rimH),
-    new THREE.Vector2(topOuterR + rimExtraR, height - rimH),
-    new THREE.Vector2(topOuterR + rimExtraR, height),
-    new THREE.Vector2(topOuterR - wallThick, height),
+    new THREE.Vector2(Math.max(0.18, botOuterR - 0.03), 0),
+    new THREE.Vector2(botOuterR, 0.025),
+    new THREE.Vector2(topOuterR - 0.008, height - rimH - 0.02),
+    new THREE.Vector2(topOuterR + rimExtraR * 0.85, height - rimH),
+    new THREE.Vector2(topOuterR + rimExtraR, height - rimH + 0.028),
+    new THREE.Vector2(topOuterR + rimExtraR * 1.03, height - 0.032),
+    new THREE.Vector2(topOuterR + rimExtraR * 0.94, height - 0.006),
+    new THREE.Vector2(topOuterR - wallThick * 0.2, height),
+    new THREE.Vector2(topOuterR - wallThick, height - 0.008),
   ];
   const outerGeo = new THREE.LatheGeometry(outerPts, segs, phiStart, phiLength);
   const outerMesh = new THREE.Mesh(outerGeo, outerMat);
@@ -487,6 +496,7 @@ function buildWateringCan(): THREE.Group {
     new THREE.CircleGeometry(0.108, 16),
     new THREE.MeshStandardMaterial({ color: '#4E3F29', roughness: 0.72, metalness: 0.3 })
   );
+  roseFace.name = 'roseFace';
   roseFace.position.set(1.458, 0.978, 0);
   roseFace.rotation.y = Math.PI / 2;
   roseFace.rotation.z = -1.1;
@@ -721,8 +731,17 @@ function createSolidSoilWedge(mat: THREE.Material): SolidSoilWedge {
   return {
     group,
     update: ({ innerBotR, innerTopR, yBot, yTopMax, fillY, isFull, moundAmp = 0.028 }) => {
-      const clampedY = Math.max(yBot + 0.008, Math.min(yTopMax, fillY));
-      const key = `${innerBotR.toFixed(3)}|${innerTopR.toFixed(3)}|${yBot.toFixed(3)}|${clampedY.toFixed(3)}|${isFull ? 1 : 0}|${moundAmp.toFixed(3)}`;
+      const hRaw = fillY - yBot;
+      const hasSoil = hRaw > 0.018;
+      wallMesh.visible = hasSoil;
+      topMesh.visible = hRaw > 0.022;
+      sliceRight.visible = !isFull && hasSoil;
+      sliceLeft.visible = !isFull && hasSoil;
+      if (!hasSoil) return;
+
+      const clampedY = Math.max(yBot + 0.018, Math.min(yTopMax, fillY));
+      const effMound = Math.min(moundAmp, hRaw * 0.42);
+      const key = `${innerBotR.toFixed(3)}|${innerTopR.toFixed(3)}|${yBot.toFixed(3)}|${clampedY.toFixed(3)}|${isFull ? 1 : 0}|${effMound.toFixed(3)}`;
       if (key === lastKey) return;
       lastKey = key;
 
@@ -758,7 +777,7 @@ function createSolidSoilWedge(mat: THREE.Material): SolidSoilWedge {
       for (let r = 0; r <= RAD_SEGS; r++) {
         const rf = r / RAD_SEGS;
         const rad = rf * rTop;
-        const dome = moundAmp * (1 - rf * rf);
+        const dome = effMound * (1 - rf * rf);
         for (let i = 0; i <= ARC_SEGS; i++) {
           const t = i / ARC_SEGS;
           const phi = phiStart + t * phiLen;
@@ -784,7 +803,7 @@ function createSolidSoilWedge(mat: THREE.Material): SolidSoilWedge {
           const u = geo.attributes.uv as THREE.BufferAttribute;
           const sp = Math.sin(phi);
           const cp = Math.cos(phi);
-          const yCenterTop = clampedY + moundAmp;
+          const yCenterTop = clampedY + effMound;
           // Quad corners: center-bot, outer-bot, outer-top, center-top
           if (!flip) {
             p.setXYZ(0, 0, yBot, 0);
@@ -1121,17 +1140,18 @@ export function PottingBench3DStage({
     const terracottaOuterMat = new THREE.MeshStandardMaterial({
       map: clayTex.map,
       bumpMap: clayTex.bumpMap,
-      bumpScale: 0.022,
-      roughness: 0.85,
+      bumpScale: 0.032,
+      roughness: 0.86,
+      metalness: 0.02,
     });
     const terracottaInnerMat = new THREE.MeshStandardMaterial({
-      color: '#C7784F',
-      roughness: 0.9,
+      color: '#B85D32',
+      roughness: 0.92,
       side: THREE.DoubleSide,
     });
     const terracottaCutMat = new THREE.MeshStandardMaterial({
-      color: '#DC8D63',
-      roughness: 0.86,
+      color: '#CE7448',
+      roughness: 0.88,
       side: THREE.DoubleSide,
     });
     const noDrainPotMat = new THREE.MeshStandardMaterial({
@@ -1273,18 +1293,15 @@ export function PottingBench3DStage({
     scene.add(contactShadow);
 
     // ==================== STUDIO PROPS (matching screenshots!) ====================
-    // 1. Cream enamel watering can + live pouring stream arc
+    // 1. Cream enamel watering can + world-space pouring stream arc (never clips pot rim!)
     const canRig = new THREE.Group();
     const wateringCan = buildWateringCan();
+    const roseFaceObj = wateringCan.getObjectByName('roseFace') ?? wateringCan;
     canRig.add(wateringCan);
+    scene.add(canRig);
 
-    // Arcing translucent water stream + animated flowing droplets + soil splash ripples
-    const streamCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(1.46, 0.96, 0),
-      new THREE.Vector3(1.68, 0.78, 0),
-      new THREE.Vector3(1.78, 0.42, 0),
-      new THREE.Vector3(1.82, -0.02, 0),
-    ]);
+    // World-space translucent water stream ribbon & animated droplets from brass rose into soil
+    const STREAM_SEGS = 20;
     const pourStreamMat = new THREE.MeshPhysicalMaterial({
       color: '#7EC8F2',
       roughness: 0.05,
@@ -1292,12 +1309,24 @@ export function PottingBench3DStage({
       transparent: true,
       opacity: 0.74,
       depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const pourStream = new THREE.Mesh(
-      new THREE.TubeGeometry(streamCurve, 24, 0.032, 10, false),
-      pourStreamMat
-    );
-    canRig.add(pourStream);
+    const pourStreamLineGeo = new THREE.BufferGeometry();
+    const pourStreamVerts = new Float32Array((STREAM_SEGS + 1) * 2 * 3);
+    const pourStreamIdx: number[] = [];
+    for (let i = 0; i < STREAM_SEGS; i++) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = (i + 1) * 2;
+      const d = c + 1;
+      pourStreamIdx.push(a, b, c, b, d, c);
+    }
+    pourStreamLineGeo.setAttribute('position', new THREE.BufferAttribute(pourStreamVerts, 3));
+    pourStreamLineGeo.setIndex(pourStreamIdx);
+    const pourStream = new THREE.Mesh(pourStreamLineGeo, pourStreamMat);
+    pourStream.frustumCulled = false;
+    pourStream.visible = false;
+    scene.add(pourStream);
 
     const pourBeadGeo = new THREE.SphereGeometry(0.032, 8, 8);
     const pourBeadMat = new THREE.MeshPhysicalMaterial({
@@ -1308,17 +1337,17 @@ export function PottingBench3DStage({
       depthWrite: false,
     });
     const pourBeads: { mesh: THREE.Mesh; offset: number; speed: number; spreadZ: number }[] = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       const bead = new THREE.Mesh(pourBeadGeo, pourBeadMat);
-      canRig.add(bead);
+      bead.visible = false;
+      scene.add(bead);
       pourBeads.push({
         mesh: bead,
-        offset: i / 10,
-        speed: 1.35 + (i % 3) * 0.22,
-        spreadZ: ((i % 5) - 2) * 0.014,
+        offset: i / 12,
+        speed: 1.45 + (i % 3) * 0.22,
+        spreadZ: ((i % 5) - 2) * 0.016,
       });
     }
-    scene.add(canRig);
 
     // Expanding concentric splash ripple rings on top of the pot soil when pouring
     const rippleRings: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }[] = [];
@@ -1433,19 +1462,24 @@ export function PottingBench3DStage({
     packetMesh.castShadow = true;
     scene.add(packetMesh);
 
-    // 5. Olive-green nursery starter pot (holds seedling during Step 1–3!)
+    // 5. Olive-green nursery starter pot (holds seedling during Step 1–3, matching pb5_a96b3b0c.png!)
     const starterPotGroup = new THREE.Group();
-    const oliveMat = new THREE.MeshStandardMaterial({ color: '#6E7F47', roughness: 0.65 });
-    const sPotBody = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.42, 22), oliveMat);
-    sPotBody.position.y = 0.21;
+    const oliveMat = new THREE.MeshStandardMaterial({ color: '#738547', roughness: 0.62 });
+    const sPotBody = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.195, 0.41, 26), oliveMat);
+    sPotBody.position.y = 0.205;
     sPotBody.castShadow = true;
-    const sPotRim = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.28, 0.06, 22), oliveMat);
+    sPotBody.receiveShadow = true;
+    const sPotRim = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.268, 0.048, 26), oliveMat);
     sPotRim.position.y = 0.41;
-    const sPotSoil = new THREE.Mesh(new THREE.CircleGeometry(0.24, 18), soilFillMat);
+    sPotRim.castShadow = true;
+    const sPotLip = new THREE.Mesh(new THREE.TorusGeometry(0.272, 0.016, 10, 26), oliveMat);
+    sPotLip.rotation.x = Math.PI / 2;
+    sPotLip.position.y = 0.43;
+    const sPotSoil = new THREE.Mesh(new THREE.CircleGeometry(0.25, 22), soilFillMat);
     sPotSoil.rotation.x = -Math.PI / 2;
-    sPotSoil.position.y = 0.425;
-    starterPotGroup.add(sPotBody, sPotRim, sPotSoil);
-    starterPotGroup.position.set(1.18, 0.0, 0.28);
+    sPotSoil.position.y = 0.422;
+    starterPotGroup.add(sPotBody, sPotRim, sPotLip, sPotSoil);
+    starterPotGroup.position.set(1.12, 0.0, 0.34);
     scene.add(starterPotGroup);
 
     // 6. Clipped lower tomato leaves resting naturally on the bench (realistic veined & serrated!)
@@ -1495,16 +1529,15 @@ export function PottingBench3DStage({
       clearcoatRoughness: 0.36,
       side: THREE.DoubleSide,
     });
-    [
-      { x: 1.54, z: 0.68, rot: 0.8 },
-      { x: 1.88, z: 0.58, rot: -0.45 },
-      { x: 1.38, z: 0.92, rot: 2.1 },
-    ].forEach(({ x, z, rot }) => {
-      const lf = makeLeaf(0.36, 0.22, leafMat, 0.015);
-      lf.position.set(x, 0.025, z);
-      lf.rotation.set(0.06, rot, 0.04);
-      clippedLeavesGroup.add(lf);
-    });
+    // Clipped branching tomato leaf sprigs resting naturally on the oak bench beside the olive starter pot
+    const sprigStemMat = new THREE.MeshStandardMaterial({ color: '#6CA632', roughness: 0.6 });
+    const sprigLeft = buildCompoundTomatoBranch(0.46, sprigStemMat, leafMat, leafYoungMat);
+    sprigLeft.position.set(0.58, 0.032, 0.72);
+    sprigLeft.rotation.set(0.06, 2.25, 0.08);
+    const sprigRight = buildCompoundTomatoBranch(0.54, sprigStemMat, leafMat, leafYoungMat);
+    sprigRight.position.set(1.42, 0.036, 0.66);
+    sprigRight.rotation.set(0.08, -0.58, -0.06);
+    clippedLeavesGroup.add(sprigLeft, sprigRight);
     scene.add(clippedLeavesGroup);
 
     // 7. Strawberry-specific props: berry bowl, golden straw pile & linen mat w/ crowns
@@ -1619,8 +1652,8 @@ export function PottingBench3DStage({
       botOuterR: 0.68,
       height: 1.24,
       wallThick: 0.08,
-      rimH: 0.15,
-      rimExtraR: 0.08,
+      rimH: 0.24,
+      rimExtraR: 0.095,
       outerMat: terracottaOuterMat,
       innerMat: terracottaInnerMat,
       cutMat: terracottaCutMat,
@@ -1631,8 +1664,8 @@ export function PottingBench3DStage({
       botOuterR: 0.68,
       height: 1.24,
       wallThick: 0.08,
-      rimH: 0.15,
-      rimExtraR: 0.08,
+      rimH: 0.24,
+      rimExtraR: 0.095,
       outerMat: terracottaOuterMat,
       innerMat: terracottaInnerMat,
       cutMat: terracottaCutMat,
@@ -1769,23 +1802,41 @@ export function PottingBench3DStage({
     }
     potRig.add(mulchGroup);
 
-    const stemMat = new THREE.MeshStandardMaterial({ color: '#548636', roughness: 0.64 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: '#72AE36', roughness: 0.58 });
     const rotRootMat = new THREE.MeshStandardMaterial({ color: '#583928', roughness: 0.95 });
 
-    // ==================== 1. TOMATO MODEL ====================
+    // ==================== 1. TOMATO MODEL (Sculpted to match pb5_a96b3b0c.png!) ====================
     const tomatoGroup = new THREE.Group();
-    const tStem = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.062, 1.56, 12), stemMat);
-    tStem.position.y = 0.78;
+    // Clean gently tapering lime-green main stem with organic subtle lean
+    const tStem = makeTube(
+      [
+        [0, 0.0, 0],
+        [0.008, 0.55, 0.005],
+        [-0.004, 1.15, -0.005],
+        [0.006, 1.66, 0.0],
+      ],
+      0.044,
+      stemMat,
+      18,
+      10
+    );
     tStem.castShadow = true;
     tomatoGroup.add(tStem);
+    // Slightly fuller stem collar near soil line
+    const tStemBase = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 0.45, 12), stemMat);
+    tStemBase.position.y = 0.225;
+    tStemBase.castShadow = true;
+    tomatoGroup.add(tStemBase);
 
-    // Pale root bumps (primordia) along the bare stem!
-    const bumpMat = new THREE.MeshStandardMaterial({ color: '#EFE6D0', roughness: 0.9 });
-    const bumpGeo = new THREE.SphereGeometry(0.015, 6, 6);
-    for (let i = 0; i < 14; i++) {
-      const a = (i * 2.1) % (Math.PI * 2);
+    // Dense pale ivory root bumps (primordia nodules) clustered around lower bare stem!
+    const bumpMat = new THREE.MeshStandardMaterial({ color: '#F5EFE0', roughness: 0.88 });
+    const bumpGeo = new THREE.SphereGeometry(0.0135, 7, 7);
+    for (let i = 0; i < 28; i++) {
+      const a = (i * 2.39996) % (Math.PI * 2);
+      const y = 0.14 + (i / 28) * 0.42;
+      const rad = THREE.MathUtils.lerp(0.055, 0.045, i / 28);
       const b = new THREE.Mesh(bumpGeo, bumpMat);
-      b.position.set(Math.sin(a) * 0.056, 0.24 + i * 0.042, Math.cos(a) * 0.056);
+      b.position.set(Math.sin(a) * rad, y, Math.cos(a) * rad);
       tomatoGroup.add(b);
     }
 
@@ -1856,28 +1907,50 @@ export function PottingBench3DStage({
     );
     tomatoGroup.add(tAdvRoots);
 
-    // Lower compound leaves (removed before deep planting!)
+    // Lower compound leaves (animated being pinched off on slide 3 before deep planting!)
     const tLowerLeaves = new THREE.Group();
     const tLowL = buildCompoundTomatoBranch(0.42, stemMat, leafMat, leafYoungMat);
-    tLowL.position.set(-0.02, 0.48, 0.02);
-    tLowL.rotation.set(0.18, -Math.PI * 0.55, 0.08);
+    const tLowLHome = { x: -0.02, y: 0.48, z: 0.02, rx: 0.18, ry: -Math.PI * 0.55, rz: 0.08 };
+    tLowL.position.set(tLowLHome.x, tLowLHome.y, tLowLHome.z);
+    tLowL.rotation.set(tLowLHome.rx, tLowLHome.ry, tLowLHome.rz);
     const tLowR = buildCompoundTomatoBranch(0.42, stemMat, leafMat, leafYoungMat);
-    tLowR.position.set(0.02, 0.58, 0.02);
-    tLowR.rotation.set(0.18, Math.PI * 0.55, -0.08);
-    tLowerLeaves.add(tLowL, tLowR);
+    const tLowRHome = { x: 0.02, y: 0.58, z: 0.02, rx: 0.18, ry: Math.PI * 0.55, rz: -0.08 };
+    tLowR.position.set(tLowRHome.x, tLowRHome.y, tLowRHome.z);
+    tLowR.rotation.set(tLowRHome.rx, tLowRHome.ry, tLowRHome.rz);
+    // Crisp amber pinch-point indicator rings shown right as each lower leaf is pinched off
+    const pinchRingMatL = new THREE.MeshBasicMaterial({
+      color: '#D97706',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const pinchRingMatR = new THREE.MeshBasicMaterial({
+      color: '#D97706',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const pinchRingGeo = new THREE.RingGeometry(0.055, 0.082, 22);
+    const pinchRingL = new THREE.Mesh(pinchRingGeo, pinchRingMatL);
+    pinchRingL.position.set(-0.06, tLowLHome.y, 0.06);
+    const pinchRingR = new THREE.Mesh(pinchRingGeo, pinchRingMatR);
+    pinchRingR.position.set(0.06, tLowRHome.y, 0.06);
+    tLowerLeaves.add(tLowL, tLowR, pinchRingL, pinchRingR);
     tomatoGroup.add(tLowerLeaves);
 
-    // Lush healthy top canopy built from authentic compound pinnate tomato branches!
+    // Airy asymmetric top canopy built from authentic compound pinnate serrated tomato branches!
     const tCanopy = new THREE.Group();
     const branchSpecs: { y: number; yaw: number; pitch: number; len: number }[] = [
-      { y: 1.06, yaw: 0.42, pitch: 0.22, len: 0.54 },
-      { y: 1.12, yaw: 1.95, pitch: 0.18, len: 0.56 },
-      { y: 1.18, yaw: 3.45, pitch: 0.2, len: 0.54 },
-      { y: 1.24, yaw: 5.05, pitch: 0.16, len: 0.55 },
-      { y: 1.34, yaw: 1.15, pitch: -0.02, len: 0.48 },
-      { y: 1.38, yaw: 4.18, pitch: -0.04, len: 0.48 },
-      { y: 1.48, yaw: 2.65, pitch: -0.18, len: 0.38 },
-      { y: 1.52, yaw: 5.82, pitch: -0.22, len: 0.34 },
+      { y: 0.88, yaw: -1.42, pitch: 0.14, len: 0.56 },
+      { y: 0.94, yaw: 1.52, pitch: 0.16, len: 0.54 },
+      { y: 1.08, yaw: 0.58, pitch: 0.12, len: 0.58 },
+      { y: 1.16, yaw: -0.78, pitch: 0.08, len: 0.56 },
+      { y: 1.28, yaw: 2.55, pitch: 0.04, len: 0.52 },
+      { y: 1.38, yaw: -2.28, pitch: -0.04, len: 0.48 },
+      { y: 1.48, yaw: 1.12, pitch: -0.14, len: 0.4 },
+      { y: 1.56, yaw: -0.25, pitch: -0.22, len: 0.32 },
     ];
     branchSpecs.forEach((b) => {
       const br = buildCompoundTomatoBranch(b.len, stemMat, leafMat, leafYoungMat);
@@ -1885,6 +1958,40 @@ export function PottingBench3DStage({
       br.rotation.set(b.pitch, b.yaw, 0);
       tCanopy.add(br);
     });
+
+    // Delicate curled growing tips & emerging apical leaflets at very top (matches pb5_a96b3b0c.png!)
+    const tendrilL = makeTube(
+      [
+        [0, 1.63, 0],
+        [-0.08, 1.72, 0.02],
+        [-0.14, 1.69, 0.05],
+        [-0.12, 1.64, 0.06],
+      ],
+      0.008,
+      stemMat,
+      10,
+      6
+    );
+    const tendrilR = makeTube(
+      [
+        [0, 1.64, 0],
+        [0.07, 1.74, -0.01],
+        [0.13, 1.71, 0.03],
+        [0.11, 1.66, 0.05],
+      ],
+      0.008,
+      stemMat,
+      10,
+      6
+    );
+    const apicalLf1 = makeLeaf(0.18, 0.12, leafYoungMat, 0.016);
+    apicalLf1.position.set(-0.08, 1.68, 0.02);
+    apicalLf1.rotation.set(0.28, -1.2, 0.25);
+    const apicalLf2 = makeLeaf(0.16, 0.11, leafYoungMat, 0.016);
+    apicalLf2.position.set(0.08, 1.7, 0.01);
+    apicalLf2.rotation.set(0.24, 1.15, -0.22);
+    tCanopy.add(tendrilL, tendrilR, apicalLf1, apicalLf2);
+
     const tFruits = new THREE.Group();
     const tf1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), berryMat);
     tf1.position.set(-0.22, 1.18, 0.22);
@@ -2504,8 +2611,11 @@ export function PottingBench3DStage({
     let lastResetToken = resetReqRef.current;
     let lastLessonForPacket: LessonId = propsRef.current.lessonId;
     const _vec = new THREE.Vector3();
-    const _dropPt = new THREE.Vector3();
     const _scoopGoalPos = new THREE.Vector3();
+    const _roseWorld = new THREE.Vector3();
+    const _streamCtrl = new THREE.Vector3();
+    const _streamHit = new THREE.Vector3();
+    const _streamPt = new THREE.Vector3();
 
     const projectHotspots = () => {
       const cur = propsRef.current;
@@ -2514,6 +2624,21 @@ export function PottingBench3DStage({
       const visible = cur.showLabels && !cur.sim && cur.hotspots.length > 0;
       const anchors = getHotspotAnchors(cur.lessonId, cur.stepIndex, cur.hotspots.length);
 
+      interface ProjectedChipItem {
+        i: number;
+        ax: number;
+        ay: number;
+        side: 'left' | 'right';
+        chipW: number;
+        chipH: number;
+        isExpanded: boolean;
+        targetY: number;
+        left: number;
+        topSafe: number;
+        botSafe: number;
+      }
+
+      const items: ProjectedChipItem[] = [];
       for (let i = 0; i < 4; i++) {
         const line = lineRefs.current[i];
         const dot = dotRefs.current[i];
@@ -2536,50 +2661,110 @@ export function PottingBench3DStage({
         }
         const ax = (_vec.x * 0.5 + 0.5) * cw;
         const ay = (-_vec.y * 0.5 + 0.5) * ch;
-
-        // Place white pill cleanly to left or right of the olive dot inside safe viewing band
         const isExpanded = cur.expandedHotspotIdx === i;
-        const chipW = isExpanded ? Math.min(242, cw - 24) : Math.min(186, cw * 0.46);
-        const topSafe = cur.fullScreen ? Math.min(184, ch * 0.26) : 92;
-        const botSafe = cur.fullScreen ? cur.bottomSafePx + (isExpanded ? 68 : 42) : isExpanded ? 74 : 52;
-        const targetY = Math.max(
-          topSafe,
-          Math.min(ch - botSafe, ay + (i - (cur.hotspots.length - 1) * 0.5) * 18)
-        );
-        const targetEdgeX =
-          anc.side === 'left'
-            ? Math.max(12 + Math.min(chipW, 160) * 0.55, ax - 36)
-            : Math.min(cw - 12 - Math.min(chipW, 160) * 0.55, ax + 36);
+        const chipW = isExpanded ? Math.min(242, cw - 24) : Math.min(182, cw * 0.45);
+        const measuredH = chip.offsetHeight > 0 ? chip.offsetHeight : isExpanded ? 114 : 34;
+        const topSafe = cur.fullScreen ? Math.min(188, ch * 0.27) + measuredH * 0.5 : 88 + measuredH * 0.5;
+        const botSafe = cur.fullScreen
+          ? ch - (cur.bottomSafePx + (isExpanded ? 66 : 44) + measuredH * 0.5)
+          : ch - (isExpanded ? 62 : 42) - measuredH * 0.5;
+        const clampedY = Math.max(topSafe, Math.min(botSafe, ay));
 
-        dot.setAttribute('cx', String(ax));
-        dot.setAttribute('cy', String(ay));
-        dot.style.opacity = '1';
-
-        line.setAttribute('x1', String(ax));
-        line.setAttribute('y1', String(ay));
-        line.setAttribute('x2', String(targetEdgeX));
-        line.setAttribute('y2', String(targetY));
-        line.style.opacity = '1';
-
-        chip.style.opacity = '1';
-        chip.style.zIndex = isExpanded ? '30' : '10';
-        chip.style.maxWidth = `${Math.round(chipW)}px`;
-        chip.style.top = `${targetY}px`;
+        let left: number;
         if (isExpanded) {
-          // Center expanded card neatly over its horizontal half so full text is easy to read
-          const desiredLeft =
+          left =
             anc.side === 'left'
               ? Math.max(12, Math.min(cw - chipW - 12, ax - chipW * 0.65))
               : Math.max(12, Math.min(cw - chipW - 12, ax - chipW * 0.35));
-          chip.style.left = `${desiredLeft}px`;
-          chip.style.right = 'auto';
         } else if (anc.side === 'left') {
-          chip.style.left = `${Math.max(10, Math.min(ax - 22, cw * 0.38) - chipW)}px`;
-          chip.style.right = 'auto';
+          left = Math.max(10, Math.min(ax - 22, cw * 0.42) - chipW);
         } else {
-          chip.style.left = 'auto';
-          chip.style.right = `${Math.max(10, cw - Math.max(ax + 22, cw * 0.62) - chipW)}px`;
+          left = Math.min(cw - chipW - 10, Math.max(ax + 22, cw * 0.58));
         }
+
+        items.push({
+          i,
+          ax,
+          ay,
+          side: anc.side,
+          chipW,
+          chipH: measuredH,
+          isExpanded,
+          targetY: clampedY,
+          left,
+          topSafe,
+          botSafe,
+        });
+      }
+
+      // Collision-avoidance pass: guarantee pills NEVER overlap vertically on same side or across halves
+      const minGap = 12;
+      const resolveOverlaps = (subset: ProjectedChipItem[]) => {
+        if (subset.length < 2) return;
+        subset.sort((a, b) => a.targetY - b.targetY);
+        for (let pass = 0; pass < 4; pass++) {
+          for (let k = 1; k < subset.length; k++) {
+            const prev = subset[k - 1];
+            const curr = subset[k];
+            const horizOverlap = prev.left < curr.left + curr.chipW + 8 && curr.left < prev.left + prev.chipW + 8;
+            if (!horizOverlap) continue;
+            const required = (prev.chipH + curr.chipH) * 0.5 + minGap;
+            const dy = curr.targetY - prev.targetY;
+            if (dy < required) {
+              const push = (required - dy) * 0.5;
+              prev.targetY -= push;
+              curr.targetY += push;
+            }
+          }
+          // Clamp softly back inside viewport safe band
+          for (const it of subset) {
+            it.targetY = Math.max(it.topSafe, Math.min(it.botSafe, it.targetY));
+          }
+          // One more forward sweep from top in case top clamping pushed pills down
+          for (let k = 1; k < subset.length; k++) {
+            const prev = subset[k - 1];
+            const curr = subset[k];
+            const horizOverlap = prev.left < curr.left + curr.chipW + 8 && curr.left < prev.left + prev.chipW + 8;
+            if (!horizOverlap) continue;
+            const required = (prev.chipH + curr.chipH) * 0.5 + minGap;
+            if (curr.targetY - prev.targetY < required) {
+              curr.targetY = Math.min(curr.botSafe, prev.targetY + required);
+            }
+          }
+        }
+      };
+
+      resolveOverlaps(items.filter((it) => it.side === 'left'));
+      resolveOverlaps(items.filter((it) => it.side === 'right'));
+      resolveOverlaps(items);
+
+      for (const it of items) {
+        const line = lineRefs.current[it.i];
+        const dot = dotRefs.current[it.i];
+        const chip = chipRefs.current[it.i];
+        if (!line || !dot || !chip) continue;
+
+        const targetEdgeX =
+          it.side === 'left'
+            ? Math.min(it.ax - 8, it.left + it.chipW)
+            : Math.max(it.ax + 8, it.left);
+
+        dot.setAttribute('cx', String(it.ax));
+        dot.setAttribute('cy', String(it.ay));
+        dot.style.opacity = '1';
+
+        line.setAttribute('x1', String(it.ax));
+        line.setAttribute('y1', String(it.ay));
+        line.setAttribute('x2', String(targetEdgeX));
+        line.setAttribute('y2', String(it.targetY));
+        line.style.opacity = '1';
+
+        chip.style.opacity = '1';
+        chip.style.zIndex = it.isExpanded ? '30' : '10';
+        chip.style.maxWidth = `${Math.round(it.chipW)}px`;
+        chip.style.top = `${it.targetY}px`;
+        chip.style.left = `${it.left}px`;
+        chip.style.right = 'auto';
         chip.style.transform = 'translateY(-50%)';
       }
     };
@@ -2656,7 +2841,7 @@ export function PottingBench3DStage({
       clippedLeavesGroup.visible = id === 'tomatoes' && !isSim && s >= 2;
       strawPropsGroup.visible = id === 'strawberries';
 
-      // Watering can smoothly lifts & tilts to POUR on watering steps!
+      // Watering can smoothly lifts cleanly ABOVE & OUTSIDE the pot rim so spout never clips pot wall!
       const isPouring =
         (!isSim &&
           ((id === 'tomatoes' && s === 5) ||
@@ -2667,41 +2852,18 @@ export function PottingBench3DStage({
             (id === 'basil' && s === 4))) ||
         (isSim && (simState?.watering === 'base_deep' || simState?.watering === 'daily_heavy'));
 
-      const targetCanX = isPouring ? -2.02 : -2.15;
-      const targetCanY = isPouring ? 1.24 + Math.sin(elapsed * 2.2) * 0.022 : 0.0;
-      const targetCanZ = isPouring ? 0.06 : -0.58;
-      const targetCanRotZ = isPouring ? -0.52 + Math.sin(elapsed * 1.6) * 0.014 : 0.0;
+      const raiseFeetForCan = id === 'lavender' && (isSim ? Boolean(simState?.prepDone) : true);
+      const targetCanX = isPouring ? -2.38 : -2.22;
+      const targetCanY = isPouring
+        ? 1.56 + (raiseFeetForCan ? 0.14 : 0) + Math.sin(elapsed * 2.2) * 0.02
+        : 0.0;
+      const targetCanZ = isPouring ? 0.08 : -0.58;
+      const targetCanRotZ = isPouring ? -0.44 + Math.sin(elapsed * 1.6) * 0.014 : 0.0;
       canRig.position.x = THREE.MathUtils.damp(canRig.position.x, targetCanX, 4.5, dt);
       canRig.position.y = THREE.MathUtils.damp(canRig.position.y, targetCanY, 4.5, dt);
       canRig.position.z = THREE.MathUtils.damp(canRig.position.z, targetCanZ, 4.5, dt);
       canRig.rotation.z = THREE.MathUtils.damp(canRig.rotation.z, targetCanRotZ, 4.5, dt);
-      pourStream.visible = isPouring;
-      pourStreamMat.opacity = isPouring ? 0.68 + Math.sin(elapsed * 14) * 0.12 : 0;
-
-      // Animate falling water droplet beads along the curved pour trajectory
-      for (let i = 0; i < pourBeads.length; i++) {
-        const b = pourBeads[i];
-        b.mesh.visible = isPouring;
-        if (isPouring) {
-          const t = (b.offset + elapsed * b.speed) % 1;
-          streamCurve.getPoint(t, _dropPt);
-          b.mesh.position.set(_dropPt.x, _dropPt.y, _dropPt.z + b.spreadZ);
-          const stretch = 0.8 + t * 0.65;
-          b.mesh.scale.set(0.8, stretch, 0.8);
-        }
-      }
-
-      // Expanding concentric splash ripple rings on the wet soil surface
-      for (let i = 0; i < rippleRings.length; i++) {
-        const r = rippleRings[i];
-        r.mesh.visible = isPouring;
-        if (isPouring) {
-          r.phase = (r.phase + dt * 0.92) % 1;
-          const sc = 0.55 + r.phase * 2.4;
-          r.mesh.scale.set(sc, sc, 1);
-          r.mat.opacity = (1 - r.phase) * 0.52;
-        }
-      }
+      canRig.updateMatrixWorld(true);
 
       // Gentle sunlit dust mote float
       const posAttr = moteGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -2786,79 +2948,133 @@ export function PottingBench3DStage({
         ? { innerBotR: 0.615, innerTopR: 0.835, yBot: 0.045, yTopMax: 1.22 }
         : { innerBotR: 0.6, innerTopR: 0.84, yBot: 0.08, yTopMax: 1.24 };
 
+      // Empty-pot steps (completely empty pot showing bottom floor & drainage hole!)
+      const isEmptyPotStep =
+        !isSim &&
+        !useJar &&
+        ((id === 'tomatoes' && s === 0) ||
+          (id === 'strawberries' && s === 0) ||
+          (id === 'peppers' && s === 0) ||
+          (id === 'carrots' && s === 0));
+
       // Animate empty-pot -> wooden scoop lifts -> pours soil particles -> base layer gradually fills!
       const isPourBaseStep =
         !isSim &&
         !useJar &&
         ((id === 'tomatoes' && s === 1) ||
+          (id === 'strawberries' && s === 2) ||
+          (id === 'orchids' && s === 4) ||
+          (id === 'succulents' && s === 3) ||
+          (id === 'lavender' && s === 1) ||
           (id === 'peppers' && s === 1) ||
+          (id === 'basil' && s === 1) ||
           (id === 'carrots' && s === 1));
+
+      // Animate Backfill & firm (topping up soil around stem / roots with scoop!)
+      const isBackfillStep =
+        !isSim &&
+        !useJar &&
+        ((id === 'tomatoes' && s === 4) ||
+          (id === 'strawberries' && s === 4) ||
+          (id === 'orchids' && s === 5) ||
+          (id === 'lavender' && s === 2) ||
+          (id === 'peppers' && s === 2));
+
+      const baseTargetHeight = useTray
+        ? potGeom.yTopMax - 0.06
+        : useWide
+        ? potGeom.yBot + 0.44
+        : potGeom.yBot + 0.3;
+
+      const backfillStartY =
+        id === 'tomatoes'
+          ? potGeom.yTopMax - 0.38
+          : id === 'strawberries'
+          ? potGeom.yBot + 0.42
+          : potGeom.yBot + 0.38;
+      const backfillEndY =
+        useWide ? potGeom.yTopMax - 0.14 : potGeom.yTopMax - 0.1;
+
       const pourStepKey = `${id}-${isSim ? 'sim' : s}`;
       if (pourStepKey !== lastPourStepKey) {
         lastPourStepKey = pourStepKey;
-        if (isPourBaseStep) {
+        if (isEmptyPotStep || isPourBaseStep) {
           pourCycleTime = 0;
-          curSoilFillY = potGeom.yBot; // start completely empty!
+          curSoilFillY = potGeom.yBot; // snap empty immediately — zero stray top soil layer!
+        } else if (isBackfillStep) {
+          pourCycleTime = 0;
+          curSoilFillY = backfillStartY;
         }
       }
 
       let pourFillOverride: number | null = null;
       let isScoopPouringActive = false;
-      if (isPourBaseStep) {
+      const isScoopStep = isPourBaseStep || isBackfillStep;
+      if (isScoopStep) {
         const cycleDur = 6.8;
+        const prevCycle = pourCycleTime;
         pourCycleTime = (pourCycleTime + dt) % cycleDur;
         const t = pourCycleTime;
+        const didWrap = t < prevCycle;
+
+        if (isPourBaseStep && (didWrap || t < 1.15)) {
+          curSoilFillY = potGeom.yBot; // keep 100% empty before pouring starts!
+        } else if (isBackfillStep && didWrap) {
+          curSoilFillY = backfillStartY;
+        }
+
+        const startFill = isPourBaseStep ? potGeom.yBot : backfillStartY;
+        const endFill = isPourBaseStep ? baseTargetHeight : backfillEndY;
+        const scoopOverX = isBackfillStep ? 0.48 : 0.34;
+        const scoopOverY = isBackfillStep ? 1.98 : 1.78;
 
         if (t < 0.5) {
-          // 1) Start completely empty showing terracotta floor & drainage hole
-          pourFillOverride = potGeom.yBot;
+          pourFillOverride = startFill;
           _scoopGoalPos.copy(scoopHomePos);
           scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, scoopHomeRot.x, 6, dt);
           scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, scoopHomeRot.y, 6, dt);
           scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, scoopHomeRot.z, 6, dt);
           scoopSoil.scale.set(1.32, 0.62, 0.74);
         } else if (t < 1.15) {
-          // 2) Scoop lifts from cream bowl & arcs over empty pot
           const u = (t - 0.5) / 0.65;
           const ease = u * u * (3 - 2 * u);
-          _scoopGoalPos.lerpVectors(scoopHomePos, new THREE.Vector3(0.42, 1.82, 0.08), ease);
-          _scoopGoalPos.y += Math.sin(ease * Math.PI) * 0.25;
+          _scoopGoalPos.lerpVectors(scoopHomePos, new THREE.Vector3(scoopOverX + 0.08, scoopOverY + 0.06, 0.1), ease);
+          _scoopGoalPos.y += Math.sin(ease * Math.PI) * 0.24;
           scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, 0.05, 6, dt);
           scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, 0.0, 6, dt);
           scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, 0.22, 6, dt);
-          pourFillOverride = potGeom.yBot;
+          pourFillOverride = startFill;
         } else if (t < 3.45) {
-          // 3) Tilts downward and shakes slightly while pouring soil clods & perlite into empty pot!
           isScoopPouringActive = true;
           const u = (t - 1.15) / 2.3;
           const smooth = u * u * (3 - 2 * u);
           _scoopGoalPos.set(
-            0.34 + Math.sin(elapsed * 5.2) * 0.04,
-            1.78 + Math.sin(elapsed * 9.5) * 0.025,
-            0.08
+            scoopOverX + Math.sin(elapsed * 5.2) * 0.04,
+            scoopOverY + Math.sin(elapsed * 9.5) * 0.025,
+            isBackfillStep ? 0.16 : 0.08
           );
           scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, 0.08, 8, dt);
           scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, 0.0, 8, dt);
           scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, 0.72 + Math.sin(elapsed * 8.0) * 0.05, 8, dt);
           scoopSoil.scale.set(1.32, Math.max(0.18, 0.62 * (1 - u * 0.72)), 0.74);
-          pourFillOverride = potGeom.yBot + smooth * 0.28; // fills gently from empty to neat 28cm-equivalent base layer
-        } else if (t < 4.15) {
-          // 4) Returns smoothly to ceramic bowl while settled base layer remains inside pot
-          const u = (t - 3.45) / 0.7;
+          pourFillOverride = THREE.MathUtils.lerp(startFill, endFill, smooth);
+        } else if (t < 4.25) {
+          const u = (t - 3.45) / 0.8;
           const ease = u * u * (3 - 2 * u);
-          _scoopGoalPos.lerpVectors(new THREE.Vector3(0.34, 1.78, 0.08), scoopHomePos, ease);
+          _scoopGoalPos.lerpVectors(new THREE.Vector3(scoopOverX, scoopOverY, isBackfillStep ? 0.16 : 0.08), scoopHomePos, ease);
           scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, scoopHomeRot.x, 6, dt);
           scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, scoopHomeRot.y, 6, dt);
           scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, scoopHomeRot.z, 6, dt);
-          pourFillOverride = potGeom.yBot + 0.28;
+          // Subtle firming settle dip for Backfill & firm!
+          const settleDip = isBackfillStep ? Math.sin(u * Math.PI) * 0.032 : 0;
+          pourFillOverride = endFill - settleDip;
         } else {
-          // 5) Hold briefly showing the clean, solid, settled base layer before softly replaying
           _scoopGoalPos.copy(scoopHomePos);
           scoopRig.rotation.x = THREE.MathUtils.damp(scoopRig.rotation.x, scoopHomeRot.x, 6, dt);
           scoopRig.rotation.y = THREE.MathUtils.damp(scoopRig.rotation.y, scoopHomeRot.y, 6, dt);
           scoopRig.rotation.z = THREE.MathUtils.damp(scoopRig.rotation.z, scoopHomeRot.z, 6, dt);
           scoopSoil.scale.set(1.32, 0.62, 0.74);
-          pourFillOverride = potGeom.yBot + 0.28;
+          pourFillOverride = endFill;
         }
         scoopRig.position.x = THREE.MathUtils.damp(scoopRig.position.x, _scoopGoalPos.x, 9, dt);
         scoopRig.position.y = THREE.MathUtils.damp(scoopRig.position.y, _scoopGoalPos.y, 9, dt);
@@ -2875,13 +3091,7 @@ export function PottingBench3DStage({
 
       // Soil height strictly inside pot inner dimensions
       let targetFillY = potGeom.yBot + (potGeom.yTopMax - potGeom.yBot) * 0.78;
-      if (
-        useJar ||
-        (!isSim && id === 'tomatoes' && s === 0) ||
-        (!isSim && id === 'strawberries' && s === 0) ||
-        (!isSim && id === 'peppers' && s === 0) ||
-        (!isSim && id === 'carrots' && s === 0)
-      ) {
+      if (useJar || isEmptyPotStep) {
         targetFillY = potGeom.yBot;
       } else if (pourFillOverride !== null) {
         targetFillY = pourFillOverride;
@@ -2897,13 +3107,16 @@ export function PottingBench3DStage({
         targetFillY = potGeom.yTopMax - 0.1; // clean 2 cm watering space below rim
       }
 
-      if (isPourBaseStep) {
-        curSoilFillY = THREE.MathUtils.damp(curSoilFillY, targetFillY, 8, dt);
+      if (isEmptyPotStep) {
+        curSoilFillY = potGeom.yBot;
+      } else if (isScoopStep) {
+        curSoilFillY = THREE.MathUtils.damp(curSoilFillY, targetFillY, 8.5, dt);
       } else {
         curSoilFillY = THREE.MathUtils.damp(curSoilFillY, targetFillY, 6, dt);
       }
 
-      const showSoil = !useJar && curSoilFillY > potGeom.yBot + 0.015;
+      const hideSoilDuringEmptyPhase = isPourBaseStep && pourCycleTime < 1.25;
+      const showSoil = !useJar && !isEmptyPotStep && !hideSoilDuringEmptyPhase && curSoilFillY > potGeom.yBot + 0.022;
       solidSoilWedge.group.visible = showSoil;
       if (showSoil) {
         solidSoilWedge.update({
@@ -2913,12 +3126,67 @@ export function PottingBench3DStage({
           yTopMax: potGeom.yTopMax,
           fillY: curSoilFillY,
           isFull: useFullPot,
-          moundAmp: isPourBaseStep ? 0.042 : 0.022,
+          moundAmp: isPourBaseStep ? 0.036 : 0.022,
         });
       }
 
-      // Animate pouring potting-mix clods & perlite grains cascading from scoop lip into the pot!
       const soilSurfaceWorldY = (raiseFeet ? basePotY + 0.12 : basePotY) + curSoilFillY;
+
+      // World-space pouring water arc directly from brass rose tip into soil surface (ZERO rim clipping!)
+      const streamReady = isPouring && canRig.position.y > 0.9;
+      pourStream.visible = streamReady;
+      if (streamReady) {
+        roseFaceObj.getWorldPosition(_roseWorld);
+        const soilHitX = useWide ? -0.44 : -0.32;
+        _streamHit.set(soilHitX, Math.max(0.28, soilSurfaceWorldY + 0.02), 0.08);
+        _streamCtrl.set(
+          THREE.MathUtils.lerp(_roseWorld.x, _streamHit.x, 0.56) + 0.08,
+          Math.max(_roseWorld.y - 0.14, _streamHit.y + 0.22),
+          0.08
+        );
+        const spAttr = pourStreamLineGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i <= STREAM_SEGS; i++) {
+          const u = i / STREAM_SEGS;
+          const inv = 1 - u;
+          const px = inv * inv * _roseWorld.x + 2 * inv * u * _streamCtrl.x + u * u * _streamHit.x;
+          const py = inv * inv * _roseWorld.y + 2 * inv * u * _streamCtrl.y + u * u * _streamHit.y;
+          const pz = inv * inv * _roseWorld.z + 2 * inv * u * _streamCtrl.z + u * u * _streamHit.z;
+          const halfW = THREE.MathUtils.lerp(0.026, 0.044, u);
+          spAttr.setXYZ(i * 2, px, py, pz - halfW);
+          spAttr.setXYZ(i * 2 + 1, px, py, pz + halfW);
+        }
+        spAttr.needsUpdate = true;
+        pourStreamMat.opacity = 0.62 + Math.sin(elapsed * 14) * 0.12;
+
+        for (let i = 0; i < pourBeads.length; i++) {
+          const b = pourBeads[i];
+          b.mesh.visible = true;
+          const u = (b.offset + elapsed * b.speed) % 1;
+          const inv = 1 - u;
+          _streamPt.set(
+            inv * inv * _roseWorld.x + 2 * inv * u * _streamCtrl.x + u * u * _streamHit.x,
+            inv * inv * _roseWorld.y + 2 * inv * u * _streamCtrl.y + u * u * _streamHit.y,
+            inv * inv * _roseWorld.z + 2 * inv * u * _streamCtrl.z + u * u * _streamHit.z + b.spreadZ
+          );
+          b.mesh.position.copy(_streamPt);
+          b.mesh.scale.set(0.75, 0.85 + u * 0.7, 0.75);
+        }
+
+        for (let i = 0; i < rippleRings.length; i++) {
+          const r = rippleRings[i];
+          r.mesh.visible = true;
+          r.mesh.position.set(_streamHit.x, _streamHit.y + 0.015, _streamHit.z);
+          r.phase = (r.phase + dt * 0.92) % 1;
+          const sc = 0.55 + r.phase * 2.4;
+          r.mesh.scale.set(sc, sc, 1);
+          r.mat.opacity = (1 - r.phase) * 0.52;
+        }
+      } else {
+        for (let i = 0; i < pourBeads.length; i++) pourBeads[i].mesh.visible = false;
+        for (let i = 0; i < rippleRings.length; i++) rippleRings[i].mesh.visible = false;
+      }
+
+      // Animate pouring potting-mix clods & perlite grains cascading from scoop lip into the pot!
       for (let i = 0; i < pourSoilItems.length; i++) {
         const p = pourSoilItems[i];
         p.mesh.visible = isScoopPouringActive;
@@ -2936,13 +3204,14 @@ export function PottingBench3DStage({
         }
       }
 
-      waterlogPlane.visible = !useFullPot && !useJar && !useTray;
-      waterlogBandMat.opacity = THREE.MathUtils.damp(
+      const wlOpacity = THREE.MathUtils.damp(
         waterlogBandMat.opacity,
         isSim && id !== 'avocado' && (simState?.potType === 'no_drainage' || simState?.watering === 'daily_heavy') ? 0.34 : 0,
         5,
         dt
       );
+      waterlogBandMat.opacity = wlOpacity;
+      waterlogPlane.visible = !useFullPot && !useJar && !useTray && wlOpacity > 0.01;
 
       // Mulch visibility
       const mulchKind = isSim
@@ -2979,10 +3248,10 @@ export function PottingBench3DStage({
         Math.sin(elapsed * 1.35) * 0.02 + Math.sin(elapsed * 2.75 + 0.8) * 0.008;
 
       if (id === 'tomatoes') {
-        // On Step 3, seedling sits cleanly inside the olive starter pot on the right!
+        // On Step 3 (stepIndex === 2), seedling sits cleanly inside the olive starter pot on the right with animated pinch-off lower leaves!
         const inStarter = !isSim && s === 2;
-        const targetX = inStarter ? 1.18 : 0.0;
-        const targetZ = inStarter ? 0.28 : 0.0;
+        const targetX = inStarter ? 1.12 : 0.0;
+        const targetZ = inStarter ? 0.34 : 0.0;
         const depth = isSim ? simState?.depthOffset ?? 0 : s >= 3 ? 3 : 0;
         const targetY = inStarter ? 0.32 : THREE.MathUtils.clamp(0.76 - depth * 0.125, 0.38, 0.85);
         tomatoGroup.position.x = THREE.MathUtils.damp(tomatoGroup.position.x, targetX, 6, dt);
@@ -2990,7 +3259,77 @@ export function PottingBench3DStage({
         tomatoGroup.position.y = THREE.MathUtils.damp(tomatoGroup.position.y, targetY, 5, dt);
         tomatoGroup.rotation.z = THREE.MathUtils.damp(tomatoGroup.rotation.z, isWilting ? 0.18 : breeze, 4, dt);
         tomatoGroup.rotation.x = THREE.MathUtils.damp(tomatoGroup.rotation.x, breeze * 0.45, 4, dt);
-        tLowerLeaves.visible = inStarter || (isSim && !simState?.prepDone);
+
+        if (inStarter) {
+          tLowerLeaves.visible = true;
+          const pt = elapsed % 5.6;
+          // Animate lower-left branch being pinched off (1.0 -> 2.4s)
+          if (pt < 0.9) {
+            tLowL.visible = true;
+            tLowL.position.set(tLowLHome.x, tLowLHome.y, tLowLHome.z);
+            tLowL.rotation.set(tLowLHome.rx, tLowLHome.ry, tLowLHome.rz + breeze * 1.4);
+            tLowL.scale.setScalar(1);
+            pinchRingMatL.opacity = 0;
+          } else if (pt < 1.55) {
+            const u = (pt - 0.9) / 0.65;
+            tLowL.visible = true;
+            tLowL.position.set(tLowLHome.x, tLowLHome.y, tLowLHome.z);
+            tLowL.rotation.set(tLowLHome.rx, tLowLHome.ry, tLowLHome.rz + Math.sin(u * Math.PI * 5) * 0.18);
+            tLowL.scale.setScalar(1);
+            pinchRingMatL.opacity = Math.sin(u * Math.PI) * 0.9;
+            pinchRingL.scale.setScalar(0.85 + u * 0.55);
+          } else if (pt < 2.45) {
+            const u = (pt - 1.55) / 0.9;
+            tLowL.visible = true;
+            tLowL.position.set(tLowLHome.x - u * 0.52, tLowLHome.y - u * u * 0.68, tLowLHome.z + u * 0.34);
+            tLowL.rotation.set(tLowLHome.rx + u * 0.9, tLowLHome.ry - u * 0.5, tLowLHome.rz + u * 1.4);
+            tLowL.scale.setScalar(Math.max(0.05, 1 - u * 0.85));
+            pinchRingMatL.opacity = 0;
+          } else {
+            tLowL.visible = false;
+            pinchRingMatL.opacity = 0;
+          }
+
+          // Animate lower-right branch being pinched off (2.3 -> 3.85s)
+          if (pt < 2.3) {
+            tLowR.visible = true;
+            tLowR.position.set(tLowRHome.x, tLowRHome.y, tLowRHome.z);
+            tLowR.rotation.set(tLowRHome.rx, tLowRHome.ry, tLowRHome.rz - breeze * 1.4);
+            tLowR.scale.setScalar(1);
+            pinchRingMatR.opacity = 0;
+          } else if (pt < 2.95) {
+            const u = (pt - 2.3) / 0.65;
+            tLowR.visible = true;
+            tLowR.position.set(tLowRHome.x, tLowRHome.y, tLowRHome.z);
+            tLowR.rotation.set(tLowRHome.rx, tLowRHome.ry, tLowRHome.rz + Math.sin(u * Math.PI * 5) * 0.18);
+            tLowR.scale.setScalar(1);
+            pinchRingMatR.opacity = Math.sin(u * Math.PI) * 0.9;
+            pinchRingR.scale.setScalar(0.85 + u * 0.55);
+          } else if (pt < 3.85) {
+            const u = (pt - 2.95) / 0.9;
+            tLowR.visible = true;
+            tLowR.position.set(tLowRHome.x + u * 0.46, tLowRHome.y - u * u * 0.72, tLowRHome.z + u * 0.34);
+            tLowR.rotation.set(tLowRHome.rx + u * 0.85, tLowRHome.ry + u * 0.45, tLowRHome.rz - u * 1.3);
+            tLowR.scale.setScalar(Math.max(0.05, 1 - u * 0.85));
+            pinchRingMatR.opacity = 0;
+          } else {
+            tLowR.visible = false;
+            pinchRingMatR.opacity = 0;
+          }
+        } else {
+          tLowerLeaves.visible = isSim && !simState?.prepDone;
+          tLowL.visible = true;
+          tLowR.visible = true;
+          tLowL.position.set(tLowLHome.x, tLowLHome.y, tLowLHome.z);
+          tLowL.rotation.set(tLowLHome.rx, tLowLHome.ry, tLowLHome.rz);
+          tLowL.scale.setScalar(1);
+          tLowR.position.set(tLowRHome.x, tLowRHome.y, tLowRHome.z);
+          tLowR.rotation.set(tLowRHome.rx, tLowRHome.ry, tLowRHome.rz);
+          tLowR.scale.setScalar(1);
+          pinchRingMatL.opacity = 0;
+          pinchRingMatR.opacity = 0;
+        }
+
         // Show distinct nursery peat plug & contrasting old golden-tan roots vs fresh white adventitious roots!
         const showCutawayRoots = (!isSim && s === 3) || (isSim && !useFullPot);
         tNurseryPlug.visible = !inStarter && showCutawayRoots;

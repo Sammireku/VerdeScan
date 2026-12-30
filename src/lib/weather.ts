@@ -1,5 +1,6 @@
 // Real-Time Location Weather, Multi-Day Forecast, Geocoding & Agronomic Recommendations
-import type { SoilSensorReading } from '@verdescan/shared';
+import type { Plant, SoilSensorReading } from '@verdescan/shared';
+import { getCompanionProfile } from '@verdescan/kb';
 
 export type WeatherSceneMode = 'sunny' | 'cloudy' | 'windy' | 'rain' | 'rainbow';
 
@@ -24,6 +25,19 @@ export interface DailyForecastDay {
   windSpeedMax?: number;
 }
 
+export interface HourlyWeatherPoint {
+  hourLabel: string;
+  hour24: number;
+  temp: number;
+  humidity: number;
+  dewPoint: number;
+  rainChance: number;
+  rainMm: number;
+  windSpeed: number;
+  wetnessScore: number; // 0..100
+  isBestMorningWindow: boolean;
+}
+
 export interface FullWeatherReport {
   locationName: string;
   lat: number;
@@ -46,6 +60,7 @@ export interface FullWeatherReport {
   uvIndex: number;
   uvLabel: 'Low' | 'Moderate' | 'High' | 'Very High' | 'Extreme';
   hourlyTemps: number[];
+  hourlyTimeline?: HourlyWeatherPoint[];
   daily: DailyForecastDay[];
 }
 
@@ -307,7 +322,7 @@ export async function fetchWeatherReportForCoords(
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
-    `&hourly=temperature_2m,precipitation_probability,uv_index` +
+    `&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,uv_index` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,wind_speed_10m_max` +
     `&forecast_days=5&timezone=auto`;
 
@@ -341,7 +356,54 @@ export async function fetchWeatherReportForCoords(
     const hourlyPrecipProb: number[] = Array.isArray(data.hourly?.precipitation_probability)
       ? data.hourly.precipitation_probability
       : [];
+    const hourlyHumidity: number[] = Array.isArray(data.hourly?.relative_humidity_2m)
+      ? data.hourly.relative_humidity_2m
+      : [];
+    const hourlyPrecipMm: number[] = Array.isArray(data.hourly?.precipitation)
+      ? data.hourly.precipitation
+      : [];
+    const hourlyWind: number[] = Array.isArray(data.hourly?.wind_speed_10m)
+      ? data.hourly.wind_speed_10m
+      : [];
     const hourlyUv: number[] = Array.isArray(data.hourly?.uv_index) ? data.hourly.uv_index : [];
+
+    const hourlyTimeline: HourlyWeatherPoint[] = Array.from({ length: 24 }, (_, offset) => {
+      const i = startIdx + offset;
+      const isoTime = hourlyTimes[i] ?? '';
+      const parsedHour = isoTime.length >= 13 ? Number(isoTime.slice(11, 13)) : (new Date().getHours() + offset) % 24;
+      const h24 = Number.isFinite(parsedHour) ? parsedHour : (new Date().getHours() + offset) % 24;
+      const hLabel =
+        offset === 0
+          ? 'Now'
+          : `${h24 % 12 === 0 ? 12 : h24 % 12}${h24 < 12 ? 'a' : 'p'}`;
+      const hTemp = Math.round(Number(data.hourly?.temperature_2m?.[i] ?? temp));
+      const hRh = Math.round(Math.max(10, Math.min(100, Number(hourlyHumidity[i] ?? humidity))));
+      const hDew = computeDewPoint(hTemp, hRh);
+      const hRainChance = Math.round(Math.max(0, Math.min(100, Number(hourlyPrecipProb[i] ?? 0))));
+      const hRainMm = Number(Math.max(0, Number(hourlyPrecipMm[i] ?? 0)).toFixed(1));
+      const hWind = Math.round(Math.max(0, Number(hourlyWind[i] ?? windSpeed)));
+      const hRisk = computeLeafWetnessRisk({
+        temperature: hTemp,
+        humidity: hRh,
+        dewPoint: hDew,
+        windSpeed: hWind,
+        rainChance: hRainChance,
+        rainExpectedMm: hRainMm,
+      });
+      const isBestMorningWindow = h24 >= 5 && h24 <= 10 && hRainChance < 40 && hWind < 18;
+      return {
+        hourLabel: hLabel,
+        hour24: h24,
+        temp: hTemp,
+        humidity: hRh,
+        dewPoint: hDew,
+        rainChance: hRainChance,
+        rainMm: hRainMm,
+        windSpeed: hWind,
+        wetnessScore: hRisk.score,
+        isBestMorningWindow,
+      };
+    });
 
     const dailyDates: string[] = Array.isArray(data.daily?.time) ? data.daily.time : [];
     const daily: DailyForecastDay[] = dailyDates.slice(0, 5).map((dateStr, idx) => {
@@ -399,6 +461,7 @@ export async function fetchWeatherReportForCoords(
       uvIndex,
       uvLabel: classifyUvIndex(uvIndex),
       hourlyTemps: rawHourlyTemps.length >= 4 ? rawHourlyTemps : [temp - 1, temp, temp + 1, temp],
+      hourlyTimeline,
       daily: daily.length > 0 ? daily : getDefaultWeatherReport().daily,
     };
 
@@ -746,5 +809,151 @@ export function deriveForecastSceneState(
     label: day.dayLabel,
   };
 }
+
+/**
+ * Returns a 24-hour rain & leaf-wetness timeline. Uses real Open-Meteo hourly points
+ * when present, or smoothly synthesizes a realistic diurnal fallback curve offline.
+ */
+export function buildHourlyTimeline(weather: FullWeatherReport): HourlyWeatherPoint[] {
+  if (Array.isArray(weather.hourlyTimeline) && weather.hourlyTimeline.length >= 12) {
+    return weather.hourlyTimeline;
+  }
+
+  const nowHour = new Date().getHours();
+  const baseMin = weather.daily[0]?.tempMin ?? weather.temperature - 5;
+  const baseMax = weather.daily[0]?.tempMax ?? weather.temperature + 2;
+  const baseMid = (baseMin + baseMax) / 2;
+  const baseAmp = Math.max(2, (baseMax - baseMin) / 2);
+
+  return Array.from({ length: 24 }, (_, offset) => {
+    const h24 = (nowHour + offset) % 24;
+    const hLabel =
+      offset === 0 ? 'Now' : `${h24 % 12 === 0 ? 12 : h24 % 12}${h24 < 12 ? 'a' : 'p'}`;
+    // Peak warmth ~14:00, coolest ~04:00
+    const diurnal = Math.cos(((h24 - 14) / 24) * Math.PI * 2);
+    const hTemp = Math.round(baseMid + diurnal * baseAmp);
+    const hRh = Math.round(
+      Math.max(28, Math.min(98, weather.humidity - diurnal * 16 + (offset >= 18 ? 4 : 0)))
+    );
+    const hDew = computeDewPoint(hTemp, hRh);
+    const rainWave = Math.max(
+      0,
+      Math.min(
+        100,
+        Math.round(weather.rainChance + Math.sin((offset + 2) * 0.45) * 18)
+      )
+    );
+    const hRainMm =
+      rainWave >= 55 ? Number(((rainWave / 100) * Math.max(0.4, weather.rainExpectedMm / 5)).toFixed(1)) : 0;
+    const hWind = Math.max(3, Math.round(weather.windSpeed + diurnal * 4));
+    const hRisk = computeLeafWetnessRisk({
+      temperature: hTemp,
+      humidity: hRh,
+      dewPoint: hDew,
+      windSpeed: hWind,
+      rainChance: rainWave,
+      rainExpectedMm: hRainMm,
+    });
+    const isBestMorningWindow = h24 >= 5 && h24 <= 10 && rainWave < 40 && hWind < 18;
+    return {
+      hourLabel: hLabel,
+      hour24: h24,
+      temp: hTemp,
+      humidity: hRh,
+      dewPoint: hDew,
+      rainChance: rainWave,
+      rainMm: hRainMm,
+      windSpeed: hWind,
+      wetnessScore: hRisk.score,
+      isBestMorningWindow,
+    };
+  });
+}
+
+export interface CropWeatherAlert {
+  cropId: string;
+  cropLabel: string;
+  emoji: string;
+  type: 'frost' | 'heat' | 'disease';
+  severity: 'low' | 'moderate' | 'high';
+  headline: string;
+  tip: string;
+}
+
+/**
+ * Maps current weather & leaf-wetness risk onto the user's planted garden crops.
+ */
+export function personalizeWeatherRiskForCrops(
+  risk: LeafWetnessRisk,
+  weather: FullWeatherReport,
+  gardenPlants: Plant[]
+): CropWeatherAlert[] {
+  if (!gardenPlants || gardenPlants.length === 0) return [];
+  const todayMin = weather.daily[0]?.tempMin ?? weather.temperature;
+  const todayMax = weather.daily[0]?.tempMax ?? weather.temperature;
+
+  const seen = new Set<string>();
+  const alerts: CropWeatherAlert[] = [];
+
+  for (const plant of gardenPlants) {
+    const profile =
+      getCompanionProfile(plant.cropId) ||
+      getCompanionProfile(plant.nickname) ||
+      getCompanionProfile(plant.cropVariety);
+    if (!profile || seen.has(profile.id)) continue;
+    seen.add(profile.id);
+
+    // 1. Frost risk for tender crops
+    if (profile.frostSensitive && todayMin <= 4) {
+      alerts.push({
+        cropId: profile.id,
+        cropLabel: profile.label,
+        emoji: profile.emoji,
+        type: 'frost',
+        severity: todayMin <= 1 ? 'high' : 'moderate',
+        headline: `Frost risk for ${profile.label} (${todayMin}°C low)`,
+        tip: 'Cover tender foliage overnight with breathable row fabric or bring pots indoors.',
+      });
+      continue;
+    }
+
+    // 2. Heat stress for cool-season crops
+    if (profile.heatSensitive && todayMax >= 30) {
+      alerts.push({
+        cropId: profile.id,
+        cropLabel: profile.label,
+        emoji: profile.emoji,
+        type: 'heat',
+        severity: todayMax >= 34 ? 'high' : 'moderate',
+        headline: `Heat stress watch for ${profile.label} (${todayMax}°C high)`,
+        tip: 'Add 5 cm organic mulch and cast midday shade to delay bolting or leaf scorch.',
+      });
+      continue;
+    }
+
+    // 3. Crop-specific fungal / bacterial disease match
+    const matchedDisease = profile.keyDiseaseWatch.find((d) =>
+      risk.diseasesAtRisk.some(
+        (active) =>
+          active.toLowerCase().includes(d.toLowerCase().split(' ')[0]) ||
+          d.toLowerCase().includes(active.toLowerCase().split(' ')[0])
+      )
+    );
+    if (matchedDisease && risk.level !== 'low') {
+      alerts.push({
+        cropId: profile.id,
+        cropLabel: profile.label,
+        emoji: profile.emoji,
+        type: 'disease',
+        severity: risk.level === 'critical' || risk.level === 'high' ? 'high' : 'moderate',
+        headline: `${matchedDisease} watch on ${profile.label}`,
+        tip: `Keep water strictly at the root zone and thin shaded lower leaves on your ${profile.label.toLowerCase()}.`,
+      });
+    }
+  }
+
+  return alerts.slice(0, 4);
+}
+
 
 

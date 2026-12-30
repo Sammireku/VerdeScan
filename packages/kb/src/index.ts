@@ -1,5 +1,6 @@
 // T-012 / T-013 / T-021: KB Exports and retrieval helpers
 export * from './content-data';
+export * from './companion-matrix';
 import { KB_PROBLEMS, KB_TREATMENTS, KB_GUIDES } from './content-data';
 import type { KbProblem, KbTreatment, KbGuide } from '@verdescan/shared';
 

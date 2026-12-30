@@ -491,6 +491,17 @@ export const PlantIdentificationResultSchema = z.object({
   }),
   healthAssessment: z.enum(['healthy', 'attention_needed', 'stressed']).default('healthy'),
   healthNotes: z.string().optional(),
+  detectedConcerns: z
+    .array(
+      z.object({
+        name: z.string(),
+        severity: z.enum(['low', 'moderate', 'high']).default('moderate'),
+        symptoms: z.string(),
+        organicFixes: z.array(z.string()),
+        preventionTip: z.string().optional(),
+      })
+    )
+    .optional(),
   suggestedCropId: z.string().optional(),
   alternativeMatches: z
     .array(

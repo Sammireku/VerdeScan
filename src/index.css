@@ -293,10 +293,168 @@ input[type="submit"] {
   .vs-spring-pop,
   .vs-voice-bar,
   .animate-slide-left,
-  .animate-slide-right {
+  .animate-slide-right,
+  .vs-weather-cloud,
+  .vs-weather-drop,
+  .vs-weather-mist {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
   }
+
+  .vs-weather-drop {
+    opacity: 0.25 !important;
+  }
 }
+
+/* Subtle live weather forecast header cloud & raindrop animations */
+@keyframes vsWeatherCloudDriftA {
+  0% {
+    transform: translate3d(-18%, 0, 0);
+  }
+  50% {
+    transform: translate3d(18%, -1.5px, 0);
+  }
+  100% {
+    transform: translate3d(-18%, 0, 0);
+  }
+}
+
+@keyframes vsWeatherCloudDriftB {
+  0% {
+    transform: translate3d(20%, 0, 0);
+  }
+  50% {
+    transform: translate3d(-14%, 1.5px, 0);
+  }
+  100% {
+    transform: translate3d(20%, 0, 0);
+  }
+}
+
+@keyframes vsWeatherRainDropFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) rotate(12deg);
+  }
+  18% {
+    opacity: var(--drop-opacity, 0.55);
+  }
+  82% {
+    opacity: var(--drop-opacity, 0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-10px, 68px, 0) rotate(12deg);
+  }
+}
+
+@keyframes vsWeatherMistPulse {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.52;
+    transform: scale(1.04);
+  }
+}
+
+.vs-weather-cloud-a {
+  animation: vsWeatherCloudDriftA 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vs-weather-cloud-b {
+  animation: vsWeatherCloudDriftB 28s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vs-weather-cloud-fast {
+  animation: vsWeatherCloudDriftA 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vs-weather-drop {
+  animation: vsWeatherRainDropFall var(--drop-duration, 1.6s) linear var(--drop-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.vs-weather-mist {
+  animation: vsWeatherMistPulse 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.theme-evening .vs-weather-header-bg {
+  background: linear-gradient(90deg, #1d2d28 0%, #1a2722 55%, #1c2930 100%) !important;
+  border-color: #2c4034 !important;
+}
+
+/* Weather bento card micro-animations */
+@keyframes vsSunHaloPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes vsWindGustStreak {
+  0% {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0) scaleX(0.4);
+  }
+  30% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0) scaleX(1.05);
+  }
+}
+
+@keyframes vsRainSplashShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 160% 50%;
+  }
+}
+
+.vs-sun-halo {
+  animation: vsSunHaloPulse 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.vs-wind-streak {
+  animation: vsWindGustStreak var(--gust-duration, 2.2s) ease-in-out var(--gust-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.vs-rain-bar-animated {
+  background-image: linear-gradient(
+    90deg,
+    #2563eb 0%,
+    #60a5fa 35%,
+    #38bdf8 55%,
+    #2563eb 100%
+  );
+  background-size: 200% 100%;
+  animation: vsRainSplashShimmer 2.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-sun-halo,
+  .vs-wind-streak,
+  .vs-rain-bar-animated {
+    animation: none !important;
+  }
+}
+
 

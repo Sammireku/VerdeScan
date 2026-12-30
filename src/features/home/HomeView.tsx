@@ -38,16 +38,17 @@ import {
   Diamond,
   Moon,
   Share2,
-  Play,
-  Pause,
   CloudLightning,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { KB_CROPS, KB_PROBLEMS, KB_GUIDES } from '@verdescan/kb';
 import type { SoilSensorReading, Plant } from '@verdescan/shared';
 import { VirtualGardenHero3D } from './VirtualGardenHero3D';
 import { WeatherAlertBanner } from '../../components/WeatherAlertBanner';
 import { LocalWeatherDiseaseWidget } from '../../components/LocalWeatherDiseaseWidget';
+import {
+  WeatherHeaderParticles,
+  getWeatherHeaderBackdropClass,
+} from '../../components/WeatherHeaderParticles';
 import { AgronomyTipCard } from '../../components/AgronomyTipCard';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { WeeklyDigestCard } from '../../components/WeeklyDigestCard';
@@ -195,10 +196,7 @@ export function HomeView({
   const [weather, setWeather] = useState<FullWeatherReport>(() => loadCachedWeatherReport());
   const [gardenPlants, setGardenPlants] = useState<Plant[]>([]);
   const [alertPrefs, setAlertPrefs] = useState<WeatherAlertPrefs>(() => loadWeatherAlertPrefs());
-  const [sceneOverride, setSceneOverride] = useState<WeatherSceneMode | null>(null);
-  const [forecastSimIndex, setForecastSimIndex] = useState<number | null>(null);
-  const [isAutoPlayingForecast, setIsAutoPlayingForecast] = useState(false);
-  const [showManualPreview, setShowManualPreview] = useState(false);
+  const [forecastSimIndex, setForecastSimIndex] = useState<number>(0);
   const [isWeatherRefreshing, setIsWeatherRefreshing] = useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [locationQuery, setLocationQuery] = useState('');
@@ -272,7 +270,7 @@ export function HomeView({
       try {
         const next = await fetchWeatherReportForCoords(lat, lon, name, source);
         setWeather(next);
-        setSceneOverride(null);
+        setForecastSimIndex(0);
       } finally {
         setIsWeatherRefreshing(false);
       }
@@ -414,24 +412,12 @@ export function HomeView({
     saveSensorReadings(updated);
   };
 
-  // Auto-cycle through predicted 5-day forecast when Play is toggled on
-  useEffect(() => {
-    if (!isAutoPlayingForecast || weather.daily.length === 0) return;
-    const timer = window.setInterval(() => {
-      setForecastSimIndex((prev) => {
-        if (prev === null) return 0;
-        return (prev + 1) % weather.daily.length;
-      });
-    }, 2800);
-    return () => window.clearInterval(timer);
-  }, [isAutoPlayingForecast, weather.daily.length]);
-
   const soilStats = useMemo(() => computeAverageSoilMoisture(sensors), [sensors]);
   const forecastScene = useMemo(
     () => deriveForecastSceneState(weather, forecastSimIndex),
     [weather, forecastSimIndex]
   );
-  const activeSceneMode: WeatherSceneMode = sceneOverride ?? forecastScene.sceneMode;
+  const activeSceneMode: WeatherSceneMode = forecastScene.sceneMode;
   const sprayWindow = useMemo(() => evaluateSprayWindow(weather, locale), [weather, locale]);
   const recommendations = useMemo(
     () => generateFarmRecommendations(weather, soilStats.avgPct),
@@ -552,14 +538,6 @@ export function HomeView({
     onOpenHarvest,
   ]);
 
-  const weatherModes: { mode: WeatherSceneMode; label: string; icon: React.ReactNode }[] = [
-    { mode: 'sunny', label: 'Sunny preview', icon: <Sun className="w-4 h-4" /> },
-    { mode: 'cloudy', label: 'Cloudy preview', icon: <Cloud className="w-4 h-4" /> },
-    { mode: 'windy', label: 'Windy preview', icon: <Wind className="w-4 h-4" /> },
-    { mode: 'rain', label: 'Rain preview', icon: <CloudRain className="w-4 h-4" /> },
-    { mode: 'rainbow', label: 'Rainbow preview', icon: <Rainbow className="w-4 h-4" /> },
-  ];
-
   const uvThumbPct = Math.min(96, Math.max(4, (weather.uvIndex / 11) * 100));
 
   return (
@@ -569,17 +547,15 @@ export function HomeView({
         <div className="absolute inset-0 z-0">
           <VirtualGardenHero3D
             weatherMode={activeSceneMode}
-            windSpeedKmh={sceneOverride ? weather.windSpeed : forecastScene.windSpeedKmh}
+            windSpeedKmh={forecastScene.windSpeedKmh}
             soilMoistureAvg={soilStats.avgPct}
             waterTankPct={waterTank.percent}
             irrigateBoost={irrigateBoost}
-            rainMm={sceneOverride ? (sceneOverride === 'rain' ? 12 : 0) : forecastScene.rainMm}
-            uvIndex={sceneOverride ? (sceneOverride === 'sunny' ? 8 : 4) : forecastScene.uvIndex}
-            weatherCode={sceneOverride ? 0 : forecastScene.weatherCode}
+            rainMm={forecastScene.rainMm}
+            uvIndex={forecastScene.uvIndex}
+            weatherCode={forecastScene.weatherCode}
             windDirectionDeg={forecastScene.windDirectionDeg}
-            isRainbowAfterRain={
-              sceneOverride ? sceneOverride === 'rainbow' : forecastScene.isRainbowAfterRain
-            }
+            isRainbowAfterRain={forecastScene.isRainbowAfterRain}
           />
         </div>
 
@@ -649,10 +625,10 @@ export function HomeView({
           <div>
             <div className="flex items-start leading-none text-[#19201D]">
               <span className="text-[46px] font-extrabold tracking-tight drop-shadow-[0_1px_4px_rgba(255,255,255,0.6)]">
-                {sceneOverride ? weather.temperature : forecastScene.temperature}
+                {forecastScene.temperature}
               </span>
               <span className="text-lg font-bold mt-1.5 ml-0.5">°C</span>
-              {forecastSimIndex !== null && !sceneOverride && (
+              {forecastSimIndex > 0 && (
                 <span className="ml-2 mt-2.5 px-2 py-0.5 rounded-full bg-white/90 text-[#1B663E] text-[10px] font-extrabold shadow-xs border border-black/5">
                   {forecastScene.label}
                   {forecastScene.rainProbability >= 25
@@ -662,159 +638,69 @@ export function HomeView({
               )}
             </div>
             <p className="text-sm font-bold text-[#1F2937] mt-0.5 drop-shadow-[0_1px_2px_rgba(255,255,255,0.65)]">
-              {sceneOverride
-                ? `${weatherModes.find((m) => m.mode === sceneOverride)?.label.replace(' preview', '')} preview`
-                : forecastScene.condition}
+              {forecastScene.condition}
             </p>
           </div>
         </div>
 
-        {/* LIVE FORECAST PREDICTION SIMULATOR — docked right above the overlapping cream sheet */}
+        {/* FORECAST DAY SELECTOR — docked right above the overlapping cream sheet */}
         <div className="absolute bottom-10 inset-x-4 z-10 flex justify-center pointer-events-none">
           <div className="pointer-events-auto max-w-full">
-            {!showManualPreview ? (
-              <div
-                role="group"
-                aria-label="Simulate predicted forecast weather in garden"
-                className="inline-flex items-center gap-0.5 bg-white/92 rounded-full p-1 shadow-md border border-black/5 max-w-full overflow-x-auto"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setSceneOverride(null);
-                    setIsAutoPlayingForecast((prev) => {
-                      const next = !prev;
-                      if (next && forecastSimIndex === null) {
-                        setForecastSimIndex(0);
-                      }
-                      return next;
-                    });
-                  }}
-                  title={isAutoPlayingForecast ? 'Pause forecast simulation' : 'Play 5-day forecast simulation'}
-                  aria-label={isAutoPlayingForecast ? 'Pause forecast simulation' : 'Play 5-day forecast simulation'}
-                  className={`w-8 h-8 min-h-[32px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                    isAutoPlayingForecast
-                      ? 'bg-[#1B663E] text-white shadow-xs'
-                      : 'bg-[#EEF5F0] text-[#1B663E] hover:bg-[#DCEBE1]'
-                  }`}
-                >
-                  {isAutoPlayingForecast ? (
-                    <Pause className="w-3.5 h-3.5" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5 ml-0.5" />
-                  )}
-                </button>
-
-                {weather.daily.map((day, idx) => {
-                  const isSelected = !sceneOverride && (forecastSimIndex === idx || (forecastSimIndex === null && idx === 0));
-                  const shortDay =
-                    idx === 0
-                      ? 'Now'
-                      : idx === 1
-                      ? 'Tom'
-                      : day.dayLabel.slice(0, 3);
-                  const prevDay = idx > 0 ? weather.daily[idx - 1] : undefined;
-                  const isRainbowDay =
-                    day.sceneMode !== 'rain' &&
-                    Boolean(
-                      (prevDay && (prevDay.sceneMode === 'rain' || prevDay.rainMm >= 3)) ||
-                        (day.rainProbability >= 40 && day.rainProbability <= 70)
-                    );
-                  const DayIcon =
-                    day.weatherCode >= 95
-                      ? CloudLightning
-                      : day.sceneMode === 'rain'
-                      ? CloudRain
-                      : isRainbowDay
-                      ? Rainbow
-                      : day.sceneMode === 'windy'
-                      ? Wind
-                      : day.sceneMode === 'cloudy'
-                      ? Cloud
-                      : Sun;
-
-                  return (
-                    <button
-                      key={day.date}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setSceneOverride(null);
-                        setIsAutoPlayingForecast(false);
-                        setForecastSimIndex(idx === 0 && forecastSimIndex === 0 ? null : idx);
-                      }}
-                      title={`Simulate ${day.dayLabel}: ${day.condition} (${day.rainProbability}% rain)`}
-                      aria-label={`Simulate ${day.dayLabel} forecast: ${day.condition}`}
-                      className={`px-2 h-8 min-h-[32px] rounded-full flex items-center gap-1 text-[11px] font-bold shrink-0 transition-colors ${
-                        isSelected
-                          ? 'bg-[#1B663E] text-white shadow-xs'
-                          : 'text-[#374151] hover:bg-stone-100'
-                      }`}
-                    >
-                      <DayIcon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{shortDay}</span>
-                    </button>
+            <div
+              role="group"
+              aria-label="Daily weather forecast selector"
+              className="inline-flex items-center gap-0.5 bg-white/92 rounded-full p-1 shadow-md border border-black/5 max-w-full overflow-x-auto"
+            >
+              {weather.daily.map((day, idx) => {
+                const isSelected = forecastSimIndex === idx;
+                const shortDay =
+                  idx === 0
+                    ? 'Now'
+                    : idx === 1
+                    ? 'Tom'
+                    : day.dayLabel.slice(0, 3);
+                const prevDay = idx > 0 ? weather.daily[idx - 1] : undefined;
+                const isRainbowDay =
+                  day.sceneMode !== 'rain' &&
+                  Boolean(
+                    (prevDay && (prevDay.sceneMode === 'rain' || prevDay.rainMm >= 3)) ||
+                      (day.rainProbability >= 40 && day.rainProbability <= 70)
                   );
-                })}
+                const DayIcon =
+                  day.weatherCode >= 95
+                    ? CloudLightning
+                    : day.sceneMode === 'rain'
+                    ? CloudRain
+                    : isRainbowDay
+                    ? Rainbow
+                    : day.sceneMode === 'windy'
+                    ? Wind
+                    : day.sceneMode === 'cloudy'
+                    ? Cloud
+                    : Sun;
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setIsAutoPlayingForecast(false);
-                    setShowManualPreview(true);
-                  }}
-                  title="Switch to manual weather preview"
-                  aria-label="Switch to manual weather preview"
-                  className="w-8 h-8 min-h-[32px] rounded-full flex items-center justify-center shrink-0 text-[#6B7280] hover:bg-stone-100 transition-colors"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div
-                role="group"
-                aria-label="Preview weather animation in garden"
-                className="inline-flex items-center gap-0.5 bg-white/92 rounded-full p-1 shadow-md border border-black/5"
-              >
-                {weatherModes.map((item) => {
-                  const isSelected = activeSceneMode === item.mode;
-                  return (
-                    <button
-                      key={item.mode}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setSceneOverride(item.mode === forecastScene.sceneMode && !sceneOverride ? null : item.mode);
-                      }}
-                      title={item.label}
-                      aria-label={item.label}
-                      className={`w-9 h-9 min-h-[36px] rounded-full flex items-center justify-center transition-colors ${
-                        isSelected
-                          ? 'bg-[#1B663E] text-white shadow-xs'
-                          : 'text-[#4B5563] hover:bg-stone-100'
-                      }`}
-                    >
-                      {item.icon}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setSceneOverride(null);
-                    setShowManualPreview(false);
-                  }}
-                  title="Return to forecast simulation"
-                  aria-label="Return to forecast simulation"
-                  className="px-2.5 h-9 min-h-[36px] rounded-full text-[11px] font-bold text-[#1B663E] hover:bg-[#EEF5F0] transition-colors"
-                >
-                  Forecast
-                </button>
-              </div>
-            )}
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setForecastSimIndex(idx);
+                    }}
+                    title={`${day.dayLabel}: ${day.condition} (${day.rainProbability}% rain)`}
+                    aria-label={`${day.dayLabel} forecast: ${day.condition}`}
+                    className={`px-2.5 h-8 min-h-[32px] rounded-full flex items-center gap-1 text-[11px] font-bold shrink-0 transition-colors ${
+                      isSelected
+                        ? 'bg-[#1B663E] text-white shadow-xs'
+                        : 'text-[#374151] hover:bg-stone-100'
+                    }`}
+                  >
+                    <DayIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{shortDay}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
@@ -1083,6 +969,7 @@ export function HomeView({
         {/* DYNAMIC LOCAL WEATHER & LEAF-WETNESS DISEASE PREVENTION WIDGET */}
         <LocalWeatherDiseaseWidget
           weather={weather}
+          gardenPlants={gardenPlants}
           isRefreshing={isWeatherRefreshing}
           onRefresh={() =>
             void refreshWeatherForCoords(
@@ -1110,25 +997,45 @@ export function HomeView({
 
         {/* SECTION 1: TODAY'S CONDITIONS + 2-COLUMN BENTO GRID */}
         <section aria-label="Today's conditions" className="space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-extrabold text-[#19201D] tracking-tight">
-                Today&apos;s conditions
-              </h2>
-              <p className="text-xs text-[#6B675E] mt-0.5">{weather.summaryLine}</p>
+          <div
+            className={`vs-weather-header-bg relative overflow-hidden rounded-2xl border border-[#EBE6DA] px-3.5 py-2.5 shadow-[0_2px_8px_rgba(25,32,29,0.03)] ${getWeatherHeaderBackdropClass(
+              forecastScene.sceneMode,
+              forecastScene.rainProbability
+            )}`}
+          >
+            <WeatherHeaderParticles
+              sceneMode={forecastScene.sceneMode}
+              rainChance={forecastScene.rainProbability}
+              rainMm={forecastScene.rainMm}
+            />
+            <div className="relative z-10 flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#19201D] tracking-tight">
+                  Today&apos;s conditions
+                </h2>
+                <p className="text-xs text-[#5E5B53] mt-0.5">{weather.summaryLine}</p>
+              </div>
+              <span className="shrink-0 bg-white/85 border border-black/5 text-[#4B5563] text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-xs">
+                <Radio className="w-3 h-3 text-[#1B663E]" />
+                <span>Live</span>
+              </span>
             </div>
-            <span className="shrink-0 bg-[#ECE8DD] text-[#4B5563] text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
-              <Radio className="w-3 h-3 text-[#1B663E]" />
-              <span>Live</span>
-            </span>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             {/* CARD 1: TEMPERATURE (Left) */}
-            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-left">
-              <div className="flex items-start justify-between gap-2">
-                <div className="w-10 h-10 rounded-xl bg-[#FEF3DC] text-[#D97706] flex items-center justify-center shrink-0">
-                  <Sun className="w-5 h-5" />
+            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-left relative overflow-hidden">
+              <div className="flex items-start justify-between gap-2 relative z-10">
+                <div className="relative shrink-0">
+                  {weather.temperature >= 26 && (
+                    <span
+                      aria-hidden="true"
+                      className="vs-sun-halo absolute -inset-1.5 rounded-2xl bg-[#FDE68A]/55 pointer-events-none"
+                    />
+                  )}
+                  <div className="relative w-10 h-10 rounded-xl bg-[#FEF3DC] text-[#D97706] flex items-center justify-center">
+                    <Sun className="w-5 h-5" />
+                  </div>
                 </div>
                 <svg
                   viewBox="0 0 70 30"
@@ -1181,14 +1088,51 @@ export function HomeView({
             </div>
 
             {/* CARD 3: WIND (Left) */}
-            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-left">
-              <div className="flex items-start justify-between gap-2">
+            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-left relative overflow-hidden">
+              {/* Subtle drifting wind gust streaks */}
+              <div aria-hidden="true" className="pointer-events-none absolute top-3 right-12 w-12 h-8 overflow-hidden">
+                <span
+                  className="vs-wind-streak absolute top-1 left-0 h-[1.5px] w-7 rounded-full bg-[#1B663E]/35"
+                  style={
+                    {
+                      '--gust-duration': `${Math.max(1.2, 3.2 - weather.windSpeed * 0.06)}s`,
+                      '--gust-delay': '0s',
+                    } as React.CSSProperties
+                  }
+                />
+                <span
+                  className="vs-wind-streak absolute top-3.5 left-1 h-[1.5px] w-5 rounded-full bg-[#1B663E]/25"
+                  style={
+                    {
+                      '--gust-duration': `${Math.max(1.4, 3.5 - weather.windSpeed * 0.06)}s`,
+                      '--gust-delay': '-0.9s',
+                    } as React.CSSProperties
+                  }
+                />
+                <span
+                  className="vs-wind-streak absolute top-6 left-0 h-[1.5px] w-6 rounded-full bg-[#1B663E]/20"
+                  style={
+                    {
+                      '--gust-duration': `${Math.max(1.5, 3.8 - weather.windSpeed * 0.06)}s`,
+                      '--gust-delay': '-1.6s',
+                    } as React.CSSProperties
+                  }
+                />
+              </div>
+
+              <div className="flex items-start justify-between gap-2 relative z-10">
                 <div className="w-10 h-10 rounded-xl bg-[#E6F4EC] text-[#1B663E] flex items-center justify-center shrink-0">
                   <Wind className="w-5 h-5" />
                 </div>
                 <svg viewBox="0 0 36 42" className="w-9 h-10 text-[#1F2937]" aria-hidden="true">
                   <line x1="18" y1="16" x2="18" y2="40" stroke="#9CA3AF" strokeWidth="2.2" strokeLinecap="round" />
-                  <g className="origin-[18px_16px] animate-[spin_6s_linear_infinite]">
+                  <g
+                    className="origin-[18px_16px] animate-spin"
+                    style={{
+                      animationDuration: `${Math.max(1.4, Math.min(8, 9 - weather.windSpeed * 0.28))}s`,
+                      animationTimingFunction: 'linear',
+                    }}
+                  >
                     <path d="M18 16 L16 3 L20 3 Z" fill="currentColor" />
                     <path d="M18 16 L30 22 L28 25 Z" fill="currentColor" />
                     <path d="M18 16 L6 22 L8 25 Z" fill="currentColor" />
@@ -1196,7 +1140,7 @@ export function HomeView({
                   <circle cx="18" cy="16" r="2.2" fill="#4B5563" />
                 </svg>
               </div>
-              <div className="mt-3">
+              <div className="mt-3 relative z-10">
                 <p className="text-xs text-[#6B675E] font-medium">Wind</p>
                 <p className="text-[28px] font-extrabold text-[#19201D] leading-tight">
                   {weather.windSpeed}{' '}
@@ -1209,7 +1153,7 @@ export function HomeView({
             </div>
 
             {/* CARD 4: RAIN CHANCE (Right) */}
-            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-right">
+            <div className="bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] flex flex-col justify-between min-h-[144px] animate-slide-right relative overflow-hidden">
               <div className="flex items-start justify-between gap-2">
                 <div className="w-10 h-10 rounded-xl bg-[#E7F0FC] text-[#2563EB] flex items-center justify-center shrink-0">
                   <CloudRain className="w-5 h-5" />
@@ -1222,7 +1166,9 @@ export function HomeView({
                 </p>
                 <div className="w-full h-1.5 rounded-full bg-[#E8EEF5] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#3B82F6] transition-all duration-500"
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      weather.rainChance >= 20 ? 'vs-rain-bar-animated' : 'bg-[#3B82F6]'
+                    }`}
                     style={{ width: `${Math.max(6, weather.rainChance)}%` }}
                   />
                 </div>
@@ -1293,8 +1239,16 @@ export function HomeView({
             <div className="col-span-2 bg-white rounded-3xl p-4 border border-[#EBE6DA] shadow-[0_2px_8px_rgba(25,32,29,0.03)] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#FEF3DC] text-[#D97706] flex items-center justify-center shrink-0">
-                    <Sun className="w-5 h-5" />
+                  <div className="relative shrink-0">
+                    {weather.uvIndex >= 5 && (
+                      <span
+                        aria-hidden="true"
+                        className="vs-sun-halo absolute -inset-1.5 rounded-2xl bg-[#FCD34D]/55 pointer-events-none"
+                      />
+                    )}
+                    <div className="relative w-10 h-10 rounded-xl bg-[#FEF3DC] text-[#D97706] flex items-center justify-center">
+                      <Sun className="w-5 h-5" />
+                    </div>
                   </div>
                   <div>
                     <p className="text-xs text-[#6B675E] font-medium">UV index</p>
@@ -1423,7 +1377,7 @@ export function HomeView({
             const leftPct = ((day.tempMin - weekMinTemp) / totalRange) * 100;
             const widthPct = Math.max(18, ((day.tempMax - day.tempMin) / totalRange) * 100);
             const isExpanded = expandedDayDate === day.date;
-            const isSimulated = !sceneOverride && forecastSimIndex === idx;
+            const isSimulated = forecastSimIndex === idx;
 
             return (
               <div
@@ -1437,9 +1391,7 @@ export function HomeView({
                   onClick={() => {
                     const nextExpand = isExpanded ? null : day.date;
                     setExpandedDayDate(nextExpand);
-                    setSceneOverride(null);
-                    setIsAutoPlayingForecast(false);
-                    setForecastSimIndex(nextExpand ? idx : null);
+                    setForecastSimIndex(nextExpand ? idx : 0);
                   }}
                   className="w-full flex items-center justify-between gap-2 text-left min-h-[44px]"
                 >

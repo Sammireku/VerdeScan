@@ -41,6 +41,7 @@ import {
   countCompletedSteps,
 } from '../../lib/planting-lessons';
 import { WeeklyDigestCard } from '../../components/WeeklyDigestCard';
+import { CompanionMatrixCard } from '../../components/CompanionMatrixCard';
 import { loadCachedWeatherReport } from '../../lib/weather';
 import { computeWeatherWateringNudge } from '../../lib/garden-bridge';
 import { recordGardenActivity } from '../../lib/garden-streaks';
@@ -888,6 +889,24 @@ export function PlantsView({
               );
             })}
           </div>
+
+          <CompanionMatrixCard
+            gardenCropNames={plants.map((p) => p.cropId || p.nickname || p.cropVariety || '')}
+            onAddCompanion={(compId, compLabel) => {
+              saveCustomCrop(compLabel);
+              void addGardenPlant({
+                id: `plant-${Date.now()}-${compId}`,
+                cropId: compId,
+                nickname: compLabel,
+                location: 'bed',
+                sunExposure: 'full',
+                environment: plots[0]?.name || 'Outdoor Garden',
+                plantingDate: new Date().toISOString().slice(0, 10),
+                currentStage: 'seedling',
+                createdAt: new Date().toISOString(),
+              });
+            }}
+          />
         </div>
       )}
 

@@ -344,7 +344,7 @@ export function useTextToSpeech() {
     }
   }, []);
 
-  const speak = useCallback((text: string, lang = 'en-US') => {
+  const speak = useCallback((text: string, lang = 'en-US', onEnd?: () => void) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     window.speechSynthesis.cancel(); // Stop prior audio
@@ -354,11 +354,14 @@ export function useTextToSpeech() {
 
     const utterance = new SpeechSynthesisUtterance(cleanText);
     utterance.lang = lang;
-    utterance.rate = 1.0;
+    utterance.rate = 0.96;
     utterance.pitch = 1.0;
 
     utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
+    utterance.onend = () => {
+      setIsSpeaking(false);
+      onEnd?.();
+    };
     utterance.onerror = () => setIsSpeaking(false);
 
     window.speechSynthesis.speak(utterance);

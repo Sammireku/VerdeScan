@@ -87,6 +87,7 @@ export function PlantingLessonsView({
   const loadStartRef = useRef<number>(0);
   const stageBootedRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
+  const voiceAdvanceTimerRef = useRef<number | null>(null);
   const dockSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const DOCK_SAFE_PX = 122;
 
@@ -105,6 +106,9 @@ export function PlantingLessonsView({
 
   useEffect(() => {
     return () => {
+      if (voiceAdvanceTimerRef.current !== null) {
+        window.clearTimeout(voiceAdvanceTimerRef.current);
+      }
       stopSpeech();
     };
   }, [stopSpeech]);
@@ -239,6 +243,39 @@ export function PlantingLessonsView({
     return () => window.cancelAnimationFrame(raf);
   }, [isPlayingTour, activeStepIndex, activeLesson]);
 
+  // Offline hands-free voice guide: narrate current slide and auto-advance after a short pause
+  useEffect(() => {
+    if (voiceAdvanceTimerRef.current !== null) {
+      window.clearTimeout(voiceAdvanceTimerRef.current);
+      voiceAdvanceTimerRef.current = null;
+    }
+    if (!autoNarrate || !activeLesson) return;
+
+    const currentStep = activeLesson.steps[activeStepIndex];
+    if (!currentStep) return;
+
+    const script = `Step ${activeStepIndex + 1} of ${activeLesson.steps.length}: ${currentStep.title}. ${currentStep.detail}`;
+    speak(script, 'en-US', () => {
+      if (activeStepIndex < activeLesson.steps.length - 1) {
+        voiceAdvanceTimerRef.current = window.setTimeout(() => {
+          setActiveStepIndex((prev) =>
+            prev < activeLesson.steps.length - 1 ? prev + 1 : prev
+          );
+        }, 1400);
+      } else {
+        setAutoNarrate(false);
+        showToast('Hands-free voice guide complete');
+      }
+    });
+
+    return () => {
+      if (voiceAdvanceTimerRef.current !== null) {
+        window.clearTimeout(voiceAdvanceTimerRef.current);
+        voiceAdvanceTimerRef.current = null;
+      }
+    };
+  }, [autoNarrate, activeLesson, activeStepIndex, speak]);
+
   const filteredLessons = useMemo(() => {
     if (levelFilter === 'All') return PLANTING_LESSONS;
     return PLANTING_LESSONS.filter((l) => l.level === levelFilter);
@@ -276,17 +313,8 @@ export function PlantingLessonsView({
     setTourProgress(0);
     setDetailTab('steps');
     setActiveSheet('none');
-    const done = new Set(progress.completedSteps[lesson.id] ?? []);
-    const firstIncomplete = lesson.steps.findIndex((s) => !done.has(s.id));
-    if (!activeLessonId && stageMode === '3d') {
-      // Immediately show the animated soil-fill loader on the very first click frame
-      setShouldMountStage(false);
-      setStageReady(false);
-      setLoadProgress(14);
-      setIsStageLoading(true);
-    }
     setActiveLessonId(lesson.id);
-    setActiveStepIndex(firstIncomplete >= 0 ? firstIncomplete : 0);
+    setActiveStepIndex(0);
   };
 
   const handleToggleStep = (lessonId: LessonId, stepId: string, forceComplete?: boolean) => {
@@ -364,7 +392,6 @@ export function PlantingLessonsView({
       const nextStep = activeLesson.steps[nextIdx];
       if (nextStep) {
         playStepCue(nextStep.title);
-        if (autoNarrate) speak(`${nextStep.title}. ${nextStep.detail}`);
       }
       setActiveStepIndex(nextIdx);
     };
@@ -377,7 +404,6 @@ export function PlantingLessonsView({
         const nextStep = activeLesson.steps[nextIdx];
         if (nextStep) {
           playStepCue(nextStep.title);
-          if (autoNarrate) speak(`${nextStep.title}. ${nextStep.detail}`);
         }
         setActiveStepIndex(nextIdx);
       }
@@ -553,18 +579,24 @@ export function PlantingLessonsView({
               type="button"
               onClick={() => {
                 triggerHaptic('tap');
-                if (isSpeaking && !autoNarrate) {
-                  stopSpeech();
-                } else if (autoNarrate) {
+                if (autoNarrate) {
+                  if (voiceAdvanceTimerRef.current !== null) {
+                    window.clearTimeout(voiceAdvanceTimerRef.current);
+                    voiceAdvanceTimerRef.current = null;
+                  }
                   setAutoNarrate(false);
                   stopSpeech();
+                  showToast('Hands-free voice guide OFF');
+                } else if (isSpeaking) {
+                  stopSpeech();
                 } else {
+                  setIsPlayingTour(false);
                   setAutoNarrate(true);
-                  speak(`${step.title}. ${step.detail}`);
-                  showToast('Hands-free voice guide ON');
+                  showToast('Hands-free voice guide ON · Auto-advancing');
                 }
               }}
-              aria-label={autoNarrate ? 'Disable voice narration' : 'Read step aloud'}
+              aria-label={autoNarrate ? 'Stop hands-free voice guide' : 'Start hands-free voice guide'}
+              title={autoNarrate ? 'Stop hands-free voice guide' : 'Offline hands-free voice guide (auto-advances)'}
               style={
                 autoNarrate || isSpeaking
                   ? undefined
@@ -572,7 +604,7 @@ export function PlantingLessonsView({
               }
               className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-colors ${
                 autoNarrate || isSpeaking
-                  ? 'bg-[#1B663E] text-white border-[#1B663E]'
+                  ? 'bg-[#1B663E] text-white border-[#1B663E] ring-2 ring-[#78C441]/50'
                   : 'text-[#5B594F] border-[#DFD6C6]'
               }`}
             >

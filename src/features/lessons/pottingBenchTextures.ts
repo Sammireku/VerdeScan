@@ -114,41 +114,56 @@ export function createTerracottaTextures(maxAniso = 4): {
   const bCtx = bCanvas.getContext('2d');
 
   if (cCtx && bCtx) {
+    // Rich kiln-fired burnt-sienna matte terracotta matching pb5_a96b3b0c.png
     const grad = cCtx.createLinearGradient(0, 0, 0, size);
-    grad.addColorStop(0, '#D7845B');
-    grad.addColorStop(0.5, '#C86B41');
-    grad.addColorStop(1, '#B45A33');
+    grad.addColorStop(0, '#DF7A4B');
+    grad.addColorStop(0.22, '#CE6838');
+    grad.addColorStop(0.6, '#BE572A');
+    grad.addColorStop(1, '#A94922');
     cCtx.fillStyle = grad;
     cCtx.fillRect(0, 0, size, size);
 
     bCtx.fillStyle = '#808080';
     bCtx.fillRect(0, 0, size, size);
 
-    // Subtle potter's wheel horizontal striations
-    for (let y = 0; y < size; y += 3) {
-      const a = 0.04 + rand() * 0.06;
-      cCtx.fillStyle = rand() > 0.5 ? `rgba(255, 224, 198, ${a})` : `rgba(110, 42, 18, ${a})`;
-      cCtx.fillRect(0, y, size, 1.5);
-      const bv = Math.floor(118 + (rand() - 0.5) * 28);
+    // Subtle vertical hand-wiped clay striations matching reference pot wall
+    for (let x = 0; x < size; x += 2) {
+      const a = 0.03 + rand() * 0.055;
+      cCtx.fillStyle = rand() > 0.48 ? `rgba(246, 186, 146, ${a})` : `rgba(110, 38, 16, ${a})`;
+      cCtx.fillRect(x, 0, 1.5 + rand() * 1.5, size);
+      const bv = Math.floor(118 + (rand() - 0.5) * 26);
       bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
-      bCtx.fillRect(0, y, size, 1.5);
+      bCtx.fillRect(x, 0, 1.5, size);
     }
 
-    // Natural mineral efflorescence & clay grain
-    for (let i = 0; i < 950; i++) {
+    // Soft horizontal wheel-thrown turning bands
+    for (let y = 0; y < size; y += 5) {
+      const a = 0.02 + rand() * 0.035;
+      cCtx.fillStyle = rand() > 0.5 ? `rgba(255, 214, 184, ${a})` : `rgba(98, 32, 14, ${a})`;
+      cCtx.fillRect(0, y, size, 2);
+    }
+
+    // Tactile mottled mineral grain & subtle porous clay pits
+    for (let i = 0; i < 1400; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const r = 0.6 + rand() * 1.4;
+      const r = 0.5 + rand() * 1.8;
       const pick = rand();
       cCtx.fillStyle =
-        pick > 0.85
-          ? 'rgba(244, 228, 206, 0.22)'
+        pick > 0.88
+          ? 'rgba(242, 206, 178, 0.2)'
           : pick > 0.45
-          ? 'rgba(130, 52, 24, 0.16)'
-          : 'rgba(218, 128, 86, 0.18)';
+          ? 'rgba(112, 36, 14, 0.17)'
+          : 'rgba(218, 114, 68, 0.18)';
       cCtx.beginPath();
       cCtx.arc(x, y, r, 0, Math.PI * 2);
       cCtx.fill();
+
+      const bv = pick > 0.6 ? 150 : 98;
+      bCtx.fillStyle = `rgba(${bv},${bv},${bv},0.32)`;
+      bCtx.beginPath();
+      bCtx.arc(x, y, r * 0.9, 0, Math.PI * 2);
+      bCtx.fill();
     }
   }
 
@@ -604,7 +619,7 @@ export function createBotanicalLeafTextures(
     // Palette tailored per species
     const palette =
       kind === 'tomato'
-        ? { base: '#4C8A2F', mid: '#5EA33A', tip: '#76B948', vein: '#9AD064', edge: '#3B6F23' }
+        ? { base: '#3F7C22', mid: '#599E30', tip: '#7DC142', vein: '#A5D962', edge: '#2F6119' }
         : kind === 'orchid'
         ? { base: '#2F6431', mid: '#3D7A3C', tip: '#529147', vein: '#79B15E', edge: '#244F26' }
         : kind === 'sage'
@@ -724,7 +739,9 @@ export function createBotanicalLeafTextures(
       const py = h * (1 - t * 0.985) - 2;
       let halfW = Math.sin(Math.pow(t, 0.72) * Math.PI) * (w * 0.46);
       if (kind === 'tomato') {
-        const tooth = t > 0.08 && t < 0.92 ? 0.86 + 0.16 * Math.abs(Math.sin(t * Math.PI * 7.5)) : 1.0;
+        // Broad triangular-ovate tomato leaflet with crisp sawtooth serrations matching pb5_a96b3b0c.png
+        halfW = Math.sin(Math.pow(t, 0.56) * Math.PI) * (w * 0.48);
+        const tooth = t > 0.08 && t < 0.94 ? 0.78 + 0.24 * Math.pow(Math.abs(Math.sin(t * Math.PI * 6.5)), 0.7) : 1.0;
         halfW *= tooth;
       } else if (kind === 'broad') {
         halfW = Math.sin(Math.pow(t, 0.62) * Math.PI) * (w * 0.47);
@@ -741,7 +758,8 @@ export function createBotanicalLeafTextures(
       const py = h * (1 - t * 0.985) - 2;
       let halfW = Math.sin(Math.pow(t, 0.72) * Math.PI) * (w * 0.46);
       if (kind === 'tomato') {
-        const tooth = t > 0.08 && t < 0.92 ? 0.86 + 0.16 * Math.abs(Math.sin(t * Math.PI * 7.5)) : 1.0;
+        halfW = Math.sin(Math.pow(t, 0.56) * Math.PI) * (w * 0.48);
+        const tooth = t > 0.08 && t < 0.94 ? 0.78 + 0.24 * Math.pow(Math.abs(Math.sin(t * Math.PI * 6.5)), 0.7) : 1.0;
         halfW *= tooth;
       } else if (kind === 'broad') {
         halfW = Math.sin(Math.pow(t, 0.62) * Math.PI) * (w * 0.47);
